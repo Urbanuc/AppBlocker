@@ -187,6 +187,34 @@ object LockdownStore {
         }
     }
 
+    const val PUSHUPS_PER_MINUTE = 5
+
+    /**
+     * Adds finished push-ups: every 5 (plus any leftover from last time) unlock all apps for one
+     * minute, starting right now. Returns the minutes earned.
+     */
+    fun addPushups(reps: Int): Int {
+        if (reps <= 0) return 0
+        val now = System.currentTimeMillis()
+        val today = Day.today()
+        var minutes = 0
+        update { s ->
+            val total = s.pushupCarry + reps
+            minutes = total / PUSHUPS_PER_MINUTE
+            val todayCount = (s.rewards.pushupsByDay[today] ?: 0) + reps
+            s.copy(
+                unlockUntil = if (minutes > 0) maxOf(now, s.unlockUntil) + minutes * 60_000L else s.unlockUntil,
+                pushupCarry = total % PUSHUPS_PER_MINUTE,
+                rewards = s.rewards.copy(
+                    pushupsByDay = s.rewards.pushupsByDay + (today to todayCount),
+                    pushupsAllTime = s.rewards.pushupsAllTime + reps,
+                    bestPushupDay = maxOf(s.rewards.bestPushupDay, todayCount),
+                ),
+            )
+        }
+        return minutes
+    }
+
     fun grantSettingsGrace(millis: Long = 60_000L) {
         update { it.copy(settingsGraceUntil = System.currentTimeMillis() + millis) }
     }

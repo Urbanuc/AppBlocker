@@ -17,6 +17,7 @@ import com.lockdown.app.data.UsageRepository
 import com.lockdown.app.engine.BlockDecision
 import com.lockdown.app.engine.BlockEngine
 import com.lockdown.app.engine.BlockKind
+import com.lockdown.app.engine.formatClock
 import java.util.concurrent.Executors
 
 /**
@@ -52,6 +53,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var ignored: Set<String> = emptySet()
     private var appLabel = "Lockdown"
+    private var floatingTimer: FloatingTimer? = null
 
     private var foregroundPkg: String? = null
     private var foregroundClass: String? = null
@@ -83,6 +85,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         instance = this
         appLabel = getString(R.string.app_name)
         ignored = buildIgnoredPackages()
+        floatingTimer = FloatingTimer(this)
         handler.removeCallbacks(ticker)
         handler.post(ticker)
         LockdownService.start(this)
@@ -100,6 +103,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private fun stop() {
         instance = null
+        floatingTimer?.hide()
         handler.removeCallbacksAndMessages(null)
         usageExecutor.shutdownNow()
     }
@@ -142,6 +146,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private fun onTick() {
         LockdownStore.rolloverIfNeeded()
+        updateFloatingTimer()
         val power = getSystemService(PowerManager::class.java)
         if (!power.isInteractive) {
             usagePkg = null
@@ -151,6 +156,17 @@ class BlockerAccessibilityService : AccessibilityService() {
         val active = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
         if (active != null && active !in ignored) setForeground(active, null)
         evaluate()
+    }
+
+    /** Shows the earned unlock time counting down; when it hits 0 the normal checks block again. */
+    private fun updateFloatingTimer() {
+        val state = LockdownStore.current
+        val now = System.currentTimeMillis()
+        if (BlockEngine.unlocked(state, now)) {
+            floatingTimer?.show("\uD83D\uDD13 " + formatClock(state.unlockUntil - now))
+        } else {
+            floatingTimer?.hide()
+        }
     }
 
     private fun evaluate() {

@@ -62,6 +62,10 @@
             android:launchMode="singleTask"
             android:taskAffinity="com.lockdown.app.block" />
 
+        <activity
+            android:name=".pushup.PushupActivity"
+            android:exported="false" />
+
         <service
             android:name=".service.BlockerAccessibilityService"
             android:exported="false"

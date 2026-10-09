@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MenuBook
@@ -50,6 +51,7 @@ import com.lockdown.app.engine.phaseAt
 import com.lockdown.app.data.AppInfoCache
 import com.lockdown.app.data.BlockList
 import com.lockdown.app.data.LockdownStore
+import com.lockdown.app.pushup.PushupActivity
 import com.lockdown.app.service.LockdownService
 import com.lockdown.app.ui.study.StartSessionDialog
 import com.lockdown.app.engine.formatDuration
@@ -90,12 +92,41 @@ fun HomeScreen(
             item { PermissionCard(permissions, onOpenSetup) }
         }
         item { StatusHero(state, now) }
+        item { PushupCard(state) }
         if (!BlockEngine.sessionActive(state, now)) {
             item { QuickStart(state, onOpenStudy = { onOpenTab(Tab.Study) }) }
         }
         if (state.limits.isNotEmpty()) {
             item { LimitsSummary(state, usage, onManage = { onOpenTab(Tab.Limits) }) }
         }
+    }
+}
+
+@Composable
+private fun PushupCard(state: LockdownState) {
+    val context = LocalContext.current
+    SectionCard {
+        Text("Earn unlock time", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "5 push-ups = 1 minute of all apps. The time starts as soon as you finish.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (state.pushupCarry > 0) {
+            Text(
+                "${state.pushupCarry} push-up${if (state.pushupCarry == 1) "" else "s"} saved toward the next minute",
+                style = MaterialTheme.typography.bodySmall,
+                color = LockdownColors.Unlock,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        BigButton(
+            text = "Do push-ups",
+            onClick = { context.startActivity(PushupActivity.intent(context)) },
+            icon = Icons.Rounded.FitnessCenter,
+            container = LockdownColors.Unlock,
+            content = Color(0xFF00281A),
+        )
     }
 }
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
@@ -49,6 +50,7 @@ import com.lockdown.app.engine.BlockDecision
 import com.lockdown.app.engine.BlockEngine
 import com.lockdown.app.engine.BlockKind
 import com.lockdown.app.engine.formatClock
+import com.lockdown.app.pushup.PushupActivity
 import com.lockdown.app.ui.components.AppIcon
 import com.lockdown.app.ui.components.BigButton
 import com.lockdown.app.ui.theme.LockdownColors
@@ -89,6 +91,7 @@ class BlockActivity : ComponentActivity() {
                     BlockScreen(
                         initial = t,
                         onHome = ::goHome,
+                        onPushups = { startActivity(PushupActivity.intent(this)) },
                         onReleased = ::finish,
                     )
                 }
@@ -129,6 +132,7 @@ class BlockActivity : ComponentActivity() {
 private fun BlockScreen(
     initial: BlockDecision,
     onHome: () -> Unit,
+    onPushups: () -> Unit,
     onReleased: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -221,14 +225,28 @@ private fun BlockScreen(
                 color = accent,
             )
             Spacer(Modifier.weight(1.2f))
-            BlockActions(decision, onHome)
+            BlockActions(decision, onHome, onPushups)
         }
     }
 }
 
 @Composable
-private fun BlockActions(decision: BlockDecision, onHome: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun BlockActions(decision: BlockDecision, onHome: () -> Unit, onPushups: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (decision.kind != BlockKind.PROTECTED) {
+            BigButton(
+                text = "Do push-ups to unlock",
+                onClick = onPushups,
+                icon = Icons.Rounded.FitnessCenter,
+                container = LockdownColors.Unlock,
+                content = androidx.compose.ui.graphics.Color(0xFF00281A),
+            )
+            Text(
+                "5 push-ups = 1 minute of all apps",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         BigButton(
             text = "Go to home screen",
             onClick = onHome,

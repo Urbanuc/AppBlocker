@@ -21,12 +21,17 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
@@ -36,7 +41,12 @@ import com.lockdown.app.engine.BlockEngine
 import com.lockdown.app.engine.PhaseKind
 import com.lockdown.app.engine.formatClock
 import com.lockdown.app.engine.phaseAt
+import com.lockdown.app.data.AppInfoCache
+import com.lockdown.app.engine.formatDuration
+import com.lockdown.app.ui.Tab
+import com.lockdown.app.ui.components.AppIcon
 import com.lockdown.app.ui.components.BigButton
+import com.lockdown.app.ui.limits.rememberTodayUsage
 import com.lockdown.app.ui.components.SectionCard
 import com.lockdown.app.ui.theme.LockdownColors
 import com.lockdown.app.util.PermissionStatus
@@ -50,7 +60,9 @@ fun HomeScreen(
     now: Long,
     permissions: PermissionStatus,
     onOpenSetup: () -> Unit,
+    onOpenTab: (Tab) -> Unit,
 ) {
+    val usage = rememberTodayUsage()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
@@ -68,6 +80,63 @@ fun HomeScreen(
             item { PermissionCard(permissions, onOpenSetup) }
         }
         item { StatusHero(state, now) }
+        if (state.limits.isNotEmpty()) {
+            item { LimitsSummary(state, usage, onManage = { onOpenTab(Tab.Limits) }) }
+        }
+    }
+}
+
+@Composable
+private fun LimitsSummary(state: LockdownState, usage: Map<String, Long>?, onManage: () -> Unit) {
+    val context = LocalContext.current
+    val exhausted = BlockEngine.exhaustedToday(state)
+    val rows = state.limits
+        .map { limit ->
+            val used = usage?.get(limit.packageName) ?: 0L
+            val fraction = if (limit.packageName in exhausted) 1f
+            else (used.toFloat() / (limit.minutesPerDay * 60_000L)).coerceIn(0f, 1f)
+            Triple(limit, used, fraction)
+        }
+        .sortedByDescending { it.third }
+        .take(4)
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Today's limits", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = onManage) { Text("Manage") }
+        }
+        rows.forEach { (limit, used, fraction) ->
+            val blocked = limit.packageName in exhausted
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(limit.packageName, size = 32.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row {
+                        Text(
+                            AppInfoCache.label(context, limit.packageName),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            if (blocked) "Blocked" else "${formatDuration(used)} / ${limit.minutesPerDay}m",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (blocked) LockdownColors.Danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                        color = when {
+                            blocked -> LockdownColors.Danger
+                            fraction > 0.8f -> LockdownColors.Warning
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
+                }
+            }
+        }
     }
 }
 

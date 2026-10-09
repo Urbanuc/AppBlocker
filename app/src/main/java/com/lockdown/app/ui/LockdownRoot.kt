@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.lockdown.app.data.LockdownStore
 import com.lockdown.app.ui.components.rememberNow
 import com.lockdown.app.ui.home.HomeScreen
+import com.lockdown.app.ui.limits.LimitsScreen
 import com.lockdown.app.ui.onboarding.OnboardingScreen
 import com.lockdown.app.ui.onboarding.rememberPermissionStatus
 
@@ -87,7 +88,9 @@ fun LockdownRoot() {
                     now = now,
                     permissions = permissions,
                     onOpenSetup = { showSetup = true },
+                    onOpenTab = { tab = it },
                 )
+                Tab.Limits -> LimitsScreen(state)
                 else -> Placeholder(tab.label)
             }
         }

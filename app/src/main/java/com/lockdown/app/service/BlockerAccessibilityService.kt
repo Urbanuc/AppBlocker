@@ -13,9 +13,11 @@ import com.lockdown.app.R
 import com.lockdown.app.block.BlockActivity
 import com.lockdown.app.data.LockdownState
 import com.lockdown.app.data.LockdownStore
+import com.lockdown.app.data.UsageRepository
 import com.lockdown.app.engine.BlockDecision
 import com.lockdown.app.engine.BlockEngine
 import com.lockdown.app.engine.BlockKind
+import java.util.concurrent.Executors
 
 /**
  * Watches which app is in front and covers blocked apps with the block screen.
@@ -58,6 +60,13 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var lastBlockAt = 0L
     private var lastProtectCheck = 0L
 
+    // Daily-limit tracking: usage measured from UsageStats, then counted forward live.
+    private val usageExecutor = Executors.newSingleThreadExecutor()
+    private var usagePkg: String? = null
+    private var usageBaseMs = 0L
+    private var usageBaseAt = 0L
+    private var usageRequestPending = false
+
     private val ticker = object : Runnable {
         override fun run() {
             try {
@@ -92,6 +101,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     private fun stop() {
         instance = null
         handler.removeCallbacksAndMessages(null)
+        usageExecutor.shutdownNow()
     }
 
     override fun onInterrupt() = Unit
@@ -126,13 +136,17 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (className != null) foregroundClass = className
     }
 
-    /** Hook for limit tracking. */
-    private fun onForegroundChanged(pkg: String) = Unit
+    private fun onForegroundChanged(@Suppress("UNUSED_PARAMETER") pkg: String) {
+        usagePkg = null
+    }
 
     private fun onTick() {
         LockdownStore.rolloverIfNeeded()
         val power = getSystemService(PowerManager::class.java)
-        if (!power.isInteractive) return
+        if (!power.isInteractive) {
+            usagePkg = null
+            return
+        }
         // Window events can be missed (edge panels, split screen), so double-check the active window.
         val active = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
         if (active != null && active !in ignored) setForeground(active, null)
@@ -148,8 +162,36 @@ class BlockerAccessibilityService : AccessibilityService() {
             guardSettings(pkg, state, now)
             return
         }
-        val decision = BlockEngine.decide(state, pkg, now) ?: return
+        trackLimitUsage(pkg, state, now)
+        val decision = BlockEngine.decide(LockdownStore.current, pkg, now) ?: return
         showBlock(decision)
+    }
+
+    /** Marks the app as used up once today's time passes its limit. */
+    private fun trackLimitUsage(pkg: String, state: LockdownState, now: Long) {
+        val limit = BlockEngine.limitFor(state, pkg) ?: return
+        if (pkg in BlockEngine.exhaustedToday(state)) return
+        val fresh = usagePkg == pkg && now - usageBaseAt in 0L..60_000L
+        if (!fresh) {
+            if (!usageRequestPending && !usageExecutor.isShutdown) {
+                usageRequestPending = true
+                usageExecutor.execute {
+                    val used = runCatching { UsageRepository.usedToday(this, pkg) }.getOrDefault(-1L)
+                    handler.post {
+                        usageRequestPending = false
+                        if (used >= 0L && foregroundPkg == pkg) {
+                            usagePkg = pkg
+                            usageBaseMs = used
+                            usageBaseAt = System.currentTimeMillis()
+                            evaluate()
+                        }
+                    }
+                }
+            }
+            if (usagePkg != pkg) return
+        }
+        val used = usageBaseMs + (now - usageBaseAt)
+        if (used >= limit.minutesPerDay * 60_000L) LockdownStore.markExhausted(pkg)
     }
 
     private fun guardSettings(pkg: String, state: LockdownState, now: Long) {

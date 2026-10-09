@@ -10,6 +10,8 @@ data class AppLimit(
     /** A looser limit the user asked for (0 = remove). Strict mode only applies it from [pendingFromDay]. */
     val pendingMinutes: Int? = null,
     val pendingFromDay: String? = null,
+    /** New limits can be fixed freely for a few minutes (typos happen); after that strict rules apply. */
+    val createdAt: Long = 0L,
 )
 
 /** A saved group of apps, e.g. "School" or "Total". */

@@ -5,6 +5,18 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import com.lockdown.app.engine.Day
+import java.time.LocalDate
+
+data class ScreenTime(
+    val todayTotal: Long,
+    /** Apps used today, most used first. */
+    val todayApps: List<Pair<String, Long>>,
+    /** Yesterday's screen time up to the same time of day as now. */
+    val yesterdaySoFar: Long,
+    val yesterdayTotal: Long,
+    /** Oldest first; the last entry is today. */
+    val week: List<Pair<LocalDate, Long>>,
+)
 
 /** Screen time per app, rebuilt from the system's raw usage events (the same source Digital Wellbeing uses). */
 object UsageRepository {
@@ -79,6 +91,35 @@ object UsageRepository {
         }
         close(end)
         return result
+    }
+
+    fun screenTime(context: Context, now: Long = System.currentTimeMillis()): ScreenTime {
+        val ignored = ignoredForStats(context)
+        fun relevant(times: Map<String, Long>) = times.filterKeys { it !in ignored }
+
+        val today = LocalDate.now()
+        val todayStart = Day.startOf(today)
+        val todayApps = relevant(foregroundTimes(context, todayStart, now))
+            .filterValues { it >= 30_000L }
+            .toList()
+            .sortedByDescending { it.second }
+        val todayTotal = todayApps.sumOf { it.second }
+
+        val yesterdayStart = Day.startOf(today.minusDays(1))
+        val yesterdaySoFar = relevant(foregroundTimes(context, yesterdayStart, yesterdayStart + (now - todayStart))).values.sum()
+
+        val week = (6 downTo 1).map { back ->
+            val day = today.minusDays(back.toLong())
+            day to relevant(foregroundTimes(context, Day.startOf(day), Day.startOf(day.plusDays(1)))).values.sum()
+        } + (today to todayTotal)
+
+        return ScreenTime(
+            todayTotal = todayTotal,
+            todayApps = todayApps,
+            yesterdaySoFar = yesterdaySoFar,
+            yesterdayTotal = week[week.size - 2].second,
+            week = week,
+        )
     }
 
     fun todayTimes(context: Context, now: Long = System.currentTimeMillis()): Map<String, Long> =

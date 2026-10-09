@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lockdown</string>
+    <string name="accessibility_description">Lockdown uses Accessibility to see which app is open, so it can cover blocked apps with the block screen and protect its own settings while a block is running. It does not read or store what you type or see.</string>
+    <string name="device_admin_description">Stops Lockdown from being uninstalled until you switch this off first.</string>
 </resources>

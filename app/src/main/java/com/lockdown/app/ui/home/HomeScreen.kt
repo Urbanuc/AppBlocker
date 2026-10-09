@@ -1,0 +1,153 @@
+package com.lockdown.app.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import com.lockdown.app.data.LockdownState
+import com.lockdown.app.engine.BlockEngine
+import com.lockdown.app.engine.PhaseKind
+import com.lockdown.app.engine.formatClock
+import com.lockdown.app.engine.phaseAt
+import com.lockdown.app.ui.components.BigButton
+import com.lockdown.app.ui.components.SectionCard
+import com.lockdown.app.ui.theme.LockdownColors
+import com.lockdown.app.util.PermissionStatus
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun HomeScreen(
+    state: LockdownState,
+    now: Long,
+    permissions: PermissionStatus,
+    onOpenSetup: () -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Text("Lockdown", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!permissions.essentialsGranted || permissions.missingCount > 0) {
+            item { PermissionCard(permissions, onOpenSetup) }
+        }
+        item { StatusHero(state, now) }
+    }
+}
+
+@Composable
+private fun PermissionCard(permissions: PermissionStatus, onOpenSetup: () -> Unit) {
+    val critical = !permissions.essentialsGranted
+    SectionCard(container = if (critical) LockdownColors.Danger.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainer) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Warning, contentDescription = null, tint = if (critical) LockdownColors.Danger else LockdownColors.Warning)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (critical) "Blocking can't work yet" else "Almost set up",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    "${permissions.missingCount} permission${if (permissions.missingCount == 1) "" else "s"} missing",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        BigButton("Fix permissions", onClick = onOpenSetup)
+    }
+}
+
+@Composable
+fun StatusHero(state: LockdownState, now: Long) {
+    val session = state.session
+    val phase = session?.phaseAt(now)
+    val usedUp = BlockEngine.exhaustedToday(state)
+    when {
+        session != null && phase != null && phase.kind != PhaseKind.DONE -> {
+            val study = phase.kind == PhaseKind.STUDY
+            HeroCard(
+                icon = if (study) Icons.Rounded.MenuBook else Icons.Rounded.Coffee,
+                accent = if (study) MaterialTheme.colorScheme.primary else LockdownColors.Unlock,
+                label = if (study) "Studying · round ${phase.round} of ${session.rounds}" else "Break · round ${phase.round} of ${session.rounds}",
+                big = formatClock(phase.endsAt - now),
+                caption = if (study) "${session.listName} apps are blocked" else "Apps are open until the break ends",
+            )
+        }
+        BlockEngine.unlocked(state, now) -> HeroCard(
+            icon = Icons.Rounded.LockOpen,
+            accent = LockdownColors.Unlock,
+            label = "Unlocked with push-ups",
+            big = formatClock(state.unlockUntil - now),
+            caption = "Blocking comes back when this hits zero",
+        )
+        usedUp.isNotEmpty() -> HeroCard(
+            icon = Icons.Rounded.Lock,
+            accent = LockdownColors.Danger,
+            label = "Daily limit reached",
+            big = "${usedUp.size} app${if (usedUp.size == 1) "" else "s"}",
+            caption = "Blocked until midnight",
+        )
+        else -> HeroCard(
+            icon = Icons.Rounded.CheckCircle,
+            accent = LockdownColors.Unlock,
+            label = "All clear",
+            big = "Nothing blocked",
+            caption = if (state.limits.isEmpty()) "Add a time limit or start a study session" else "Your limits are being watched",
+        )
+    }
+}
+
+@Composable
+private fun HeroCard(icon: ImageVector, accent: Color, label: String, big: String, caption: String) {
+    SectionCard(container = accent.copy(alpha = 0.12f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(accent.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, contentDescription = null, tint = accent) }
+            Spacer(Modifier.width(12.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(big, style = MaterialTheme.typography.displayMedium, fontFamily = FontFamily.Monospace, color = accent)
+        Text(caption, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

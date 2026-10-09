@@ -1,0 +1,68 @@
+package com.lockdown.app.engine
+
+import com.lockdown.app.data.AppLimit
+import com.lockdown.app.data.LockdownState
+
+enum class BlockKind { STUDY, LIMIT, PROTECTED }
+
+data class BlockDecision(
+    val kind: BlockKind,
+    val packageName: String,
+    val until: Long,
+    val detail: String,
+)
+
+/** Pure rules: given the saved state, should this app be blocked right now? */
+object BlockEngine {
+
+    fun sessionActive(state: LockdownState, now: Long): Boolean =
+        state.session?.let { it.phaseAt(now).kind != PhaseKind.DONE } ?: false
+
+    fun exhaustedToday(state: LockdownState, today: String = Day.today()): List<String> =
+        if (state.exhaustedDay == today) state.exhaustedPackages else emptyList()
+
+    fun limitFor(state: LockdownState, packageName: String): AppLimit? =
+        state.limits.firstOrNull { it.packageName == packageName && it.minutesPerDay > 0 }
+
+    fun unlocked(state: LockdownState, now: Long): Boolean = now < state.unlockUntil
+
+    /** Strict mode: while a block is active, Lockdown's own settings pages are off limits. */
+    fun strictActive(state: LockdownState, now: Long): Boolean =
+        sessionActive(state, now) || exhaustedToday(state).isNotEmpty()
+
+    fun strictUntil(state: LockdownState, now: Long): Long {
+        var until = 0L
+        val session = state.session
+        if (session != null && sessionActive(state, now)) until = session.endsAt()
+        if (exhaustedToday(state).isNotEmpty()) until = maxOf(until, Day.nextMidnight())
+        return until
+    }
+
+    fun decide(state: LockdownState, packageName: String, now: Long): BlockDecision? {
+        if (unlocked(state, now)) return null
+
+        val session = state.session
+        if (session != null && packageName in session.packages) {
+            val phase = session.phaseAt(now)
+            if (phase.kind == PhaseKind.STUDY) {
+                return BlockDecision(
+                    kind = BlockKind.STUDY,
+                    packageName = packageName,
+                    until = phase.endsAt,
+                    detail = "${session.listName} · round ${phase.round} of ${session.rounds}",
+                )
+            }
+        }
+
+        if (packageName in exhaustedToday(state)) {
+            val minutes = limitFor(state, packageName)?.minutesPerDay
+            return BlockDecision(
+                kind = BlockKind.LIMIT,
+                packageName = packageName,
+                until = Day.nextMidnight(),
+                detail = if (minutes != null) "You used your $minutes min for today" else "You used your time for today",
+            )
+        }
+        return null
+    }
+}

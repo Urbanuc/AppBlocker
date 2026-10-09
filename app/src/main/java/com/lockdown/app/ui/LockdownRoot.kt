@@ -32,6 +32,7 @@ import com.lockdown.app.data.LockdownStore
 import com.lockdown.app.ui.components.rememberNow
 import com.lockdown.app.ui.home.HomeScreen
 import com.lockdown.app.ui.limits.LimitsScreen
+import com.lockdown.app.ui.study.StudyScreen
 import com.lockdown.app.ui.onboarding.OnboardingScreen
 import com.lockdown.app.ui.onboarding.rememberPermissionStatus
 
@@ -90,6 +91,7 @@ fun LockdownRoot() {
                     onOpenSetup = { showSetup = true },
                     onOpenTab = { tab = it },
                 )
+                Tab.Study -> StudyScreen(state, now)
                 Tab.Limits -> LimitsScreen(state)
                 else -> Placeholder(tab.label)
             }

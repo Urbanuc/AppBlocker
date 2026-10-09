@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.lockdown.app.engine.BlockEngine
 import com.lockdown.app.engine.Day
+import com.lockdown.app.engine.endsAt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -122,6 +123,68 @@ object LockdownStore {
             }
         }
         return result
+    }
+
+    fun saveBlockList(list: BlockList) = update { s ->
+        val exists = s.blockLists.any { it.id == list.id }
+        s.copy(blockLists = if (exists) s.blockLists.map { if (it.id == list.id) list else it } else s.blockLists + list)
+    }
+
+    fun deleteBlockList(id: String) = update { s ->
+        s.copy(
+            blockLists = s.blockLists.filterNot { it.id == id },
+            studyDefaults = if (s.studyDefaults.listId == id) s.studyDefaults.copy(listId = null) else s.studyDefaults,
+        )
+    }
+
+    /** Starts a study session. Returns false if one is already running (strict mode: no replacing it). */
+    fun startSession(list: BlockList, studyMinutes: Int, breakMinutes: Int, rounds: Int): Boolean {
+        val now = System.currentTimeMillis()
+        current.session?.let { old -> if (!BlockEngine.sessionActive(current, now)) finishSession(old) }
+        var started = false
+        update { s ->
+            if (BlockEngine.sessionActive(s, now)) {
+                s
+            } else {
+                started = true
+                s.copy(
+                    session = StudySession(
+                        listName = list.name,
+                        packages = list.packages,
+                        studyMinutes = studyMinutes,
+                        breakMinutes = breakMinutes,
+                        rounds = rounds,
+                        startedAt = now,
+                    ),
+                    studyDefaults = StudyDefaults(studyMinutes, breakMinutes, rounds, list.id),
+                )
+            }
+        }
+        return started
+    }
+
+    fun markAnnounced(session: StudySession, phaseIndex: Int) = update { s ->
+        val running = s.session
+        if (running == null || running.startedAt != session.startedAt || running.announcedPhase >= phaseIndex) s
+        else s.copy(session = running.copy(announcedPhase = phaseIndex))
+    }
+
+    /** Records a finished session for your streak and clears it. */
+    fun finishSession(session: StudySession) {
+        val day = Day.of(session.endsAt())
+        update { s ->
+            if (s.session?.startedAt != session.startedAt) {
+                s
+            } else {
+                s.copy(
+                    session = null,
+                    rewards = s.rewards.copy(
+                        studyDays = (s.rewards.studyDays + day).distinct().sorted(),
+                        sessionsCompleted = s.rewards.sessionsCompleted + 1,
+                    ),
+                )
+            }
+        }
     }
 
     fun grantSettingsGrace(millis: Long = 60_000L) {

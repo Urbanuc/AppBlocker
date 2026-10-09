@@ -15,6 +15,8 @@ import com.lockdown.app.data.LockdownStore
 import com.lockdown.app.engine.BlockEngine
 import com.lockdown.app.engine.PhaseKind
 import com.lockdown.app.engine.phaseAt
+import java.text.DateFormat
+import java.util.Date
 
 /**
  * Foreground service that keeps Lockdown alive in the background, shows the time left in a
@@ -81,6 +83,7 @@ class LockdownService : Service() {
     private fun tick() {
         val now = System.currentTimeMillis()
         LockdownStore.rolloverIfNeeded()
+        checkSession(now)
         val info = describe(now)
         if (info != lastStatus) {
             lastStatus = info
@@ -88,6 +91,30 @@ class LockdownService : Service() {
                 getSystemService(NotificationManager::class.java)
                     .notify(Notifications.ID_STATUS, Notifications.status(this, info))
             }
+        }
+    }
+
+    /** Alerts when study or break time ends, and closes the session at the end. */
+    private fun checkSession(now: Long) {
+        val session = LockdownStore.current.session ?: return
+        val phase = session.phaseAt(now)
+        if (phase.kind == PhaseKind.DONE) {
+            LockdownStore.finishSession(session)
+            // Don't ring for a session that ended long ago (e.g. while the phone was off).
+            if (now - phase.endsAt < 10 * 60_000L) {
+                Alerts.ring(this)
+                Notifications.alert(this, "Session complete! 🎉", "${session.rounds} rounds done. Your study streak grows.")
+            }
+            return
+        }
+        if (phase.index <= session.announcedPhase) return
+        LockdownStore.markAnnounced(session, phase.index)
+        val endsAt = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(phase.endsAt))
+        Alerts.ring(this)
+        if (phase.kind == PhaseKind.BREAK) {
+            Notifications.alert(this, "Break time ☕", "Round ${phase.round} done. Apps are open until $endsAt.")
+        } else {
+            Notifications.alert(this, "Back to studying 📚", "Round ${phase.round} of ${session.rounds} — apps blocked until $endsAt.")
         }
     }
 

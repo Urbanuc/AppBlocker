@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -26,6 +28,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +48,10 @@ import com.lockdown.app.engine.PhaseKind
 import com.lockdown.app.engine.formatClock
 import com.lockdown.app.engine.phaseAt
 import com.lockdown.app.data.AppInfoCache
+import com.lockdown.app.data.BlockList
+import com.lockdown.app.data.LockdownStore
+import com.lockdown.app.service.LockdownService
+import com.lockdown.app.ui.study.StartSessionDialog
 import com.lockdown.app.engine.formatDuration
 import com.lockdown.app.ui.Tab
 import com.lockdown.app.ui.components.AppIcon
@@ -80,9 +90,62 @@ fun HomeScreen(
             item { PermissionCard(permissions, onOpenSetup) }
         }
         item { StatusHero(state, now) }
+        if (!BlockEngine.sessionActive(state, now)) {
+            item { QuickStart(state, onOpenStudy = { onOpenTab(Tab.Study) }) }
+        }
         if (state.limits.isNotEmpty()) {
             item { LimitsSummary(state, usage, onManage = { onOpenTab(Tab.Limits) }) }
         }
+    }
+}
+
+@Composable
+private fun QuickStart(state: LockdownState, onOpenStudy: () -> Unit) {
+    val context = LocalContext.current
+    var confirm by remember { mutableStateOf<BlockList?>(null) }
+    val d = state.studyDefaults
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Quick start", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${d.studyMinutes} min study · ${d.breakMinutes} min break · ${d.rounds} rounds",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onOpenStudy) { Text("Change") }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (state.blockLists.isEmpty()) {
+            BigButton("Create a block list", onClick = onOpenStudy, icon = Icons.Rounded.Add)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.blockLists.forEach { list ->
+                    BigButton(
+                        text = "Start ${list.name}",
+                        onClick = { confirm = list },
+                        icon = Icons.Rounded.PlayArrow,
+                        enabled = list.packages.isNotEmpty(),
+                    )
+                }
+            }
+        }
+    }
+    val list = confirm
+    if (list != null) {
+        StartSessionDialog(
+            list = list,
+            studyMinutes = d.studyMinutes,
+            breakMinutes = d.breakMinutes,
+            rounds = d.rounds,
+            onDismiss = { confirm = null },
+            onStart = {
+                confirm = null
+                LockdownStore.startSession(list, d.studyMinutes, d.breakMinutes, d.rounds)
+                LockdownService.start(context)
+            },
+        )
     }
 }
 

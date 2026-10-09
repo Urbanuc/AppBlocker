@@ -1,6 +1,7 @@
 package com.lockdown.app.service
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -148,7 +149,9 @@ class BlockerAccessibilityService : AccessibilityService() {
         LockdownStore.rolloverIfNeeded()
         updateFloatingTimer()
         val power = getSystemService(PowerManager::class.java)
-        if (!power.isInteractive) {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (!power.isInteractive || keyguard.isKeyguardLocked) {
+            // Nobody is using an app while the screen is off or locked.
             usagePkg = null
             return
         }

@@ -39,6 +39,7 @@ class LockdownService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastStatus: StatusInfo? = null
+    private var lastEvaluatedDay: String? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -84,6 +85,7 @@ class LockdownService : Service() {
         val now = System.currentTimeMillis()
         LockdownStore.rolloverIfNeeded()
         checkSession(now)
+        evaluateRewardsOncePerDay()
         val info = describe(now)
         if (info != lastStatus) {
             lastStatus = info
@@ -92,6 +94,14 @@ class LockdownService : Service() {
                     .notify(Notifications.ID_STATUS, Notifications.status(this, info))
             }
         }
+    }
+
+    /** After midnight, judge yesterday for the "under your limits" streak (off the main thread). */
+    private fun evaluateRewardsOncePerDay() {
+        val today = com.lockdown.app.engine.Day.today()
+        if (lastEvaluatedDay == today) return
+        lastEvaluatedDay = today
+        Thread { runCatching { LockdownStore.evaluateLimitDays(applicationContext) } }.start()
     }
 
     /** Alerts when study or break time ends, and closes the session at the end. */

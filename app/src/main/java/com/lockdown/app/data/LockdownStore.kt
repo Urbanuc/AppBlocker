@@ -1,6 +1,7 @@
 package com.lockdown.app.data
 
 import android.content.Context
+import java.time.LocalDate
 import android.content.SharedPreferences
 import com.lockdown.app.engine.BlockEngine
 import com.lockdown.app.engine.Day
@@ -213,6 +214,42 @@ object LockdownStore {
             )
         }
         return minutes
+    }
+
+    /**
+     * Judges finished days for the "under your limits" streak: a day counts if no limited app
+     * reached its limit. Usage history only goes back about a week, so older gaps are skipped.
+     */
+    fun evaluateLimitDays(context: Context) {
+        val s = current
+        val yesterday = LocalDate.now().minusDays(1)
+        val last = s.rewards.lastLimitEvalDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (last == null) {
+            // First run: start judging from today on.
+            update { it.copy(rewards = it.rewards.copy(lastLimitEvalDay = yesterday.toString())) }
+            return
+        }
+        if (!last.isBefore(yesterday)) return
+        var day = maxOf(last.plusDays(1), yesterday.minusDays(6))
+        val results = HashMap<String, Boolean>()
+        while (!day.isAfter(yesterday)) {
+            val start = Day.startOf(day)
+            val end = Day.startOf(day.plusDays(1))
+            val limits = s.limits.filter { it.createdAt < end }
+            if (limits.isNotEmpty()) {
+                val times = UsageRepository.foregroundTimes(context, start, end)
+                results[day.toString()] = limits.all { (times[it.packageName] ?: 0L) < it.minutesPerDay * 60_000L }
+            }
+            day = day.plusDays(1)
+        }
+        update {
+            it.copy(
+                rewards = it.rewards.copy(
+                    limitDays = (it.rewards.limitDays + results).filterKeys { key -> key >= yesterday.minusDays(400).toString() },
+                    lastLimitEvalDay = yesterday.toString(),
+                ),
+            )
+        }
     }
 
     fun grantSettingsGrace(millis: Long = 60_000L) {

@@ -54,7 +54,9 @@ import com.lockdown.app.data.LockdownStore
 import com.lockdown.app.pushup.PushupActivity
 import com.lockdown.app.service.LockdownService
 import com.lockdown.app.ui.study.StartSessionDialog
+import com.lockdown.app.engine.RewardsCalc
 import com.lockdown.app.engine.formatDuration
+import com.lockdown.app.ui.stats.StreakCards
 import com.lockdown.app.ui.Tab
 import com.lockdown.app.ui.components.AppIcon
 import com.lockdown.app.ui.components.BigButton
@@ -92,6 +94,7 @@ fun HomeScreen(
             item { PermissionCard(permissions, onOpenSetup) }
         }
         item { StatusHero(state, now) }
+        item { StreakCards(RewardsCalc.summarize(state)) }
         item { PushupCard(state) }
         if (!BlockEngine.sessionActive(state, now)) {
             item { QuickStart(state, onOpenStudy = { onOpenTab(Tab.Study) }) }

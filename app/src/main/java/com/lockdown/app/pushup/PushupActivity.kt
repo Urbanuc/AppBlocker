@@ -425,7 +425,7 @@ private fun Controls(vm: PushupViewModel, onFinish: () -> Unit, onCancel: () -> 
                 Depth.entries.forEach { d ->
                     FilterChip(
                         selected = vm.depth == d,
-                        onClick = { vm.setDepth(d) },
+                        onClick = { vm.changeDepth(d) },
                         label = { Text(d.label) },
                     )
                 }

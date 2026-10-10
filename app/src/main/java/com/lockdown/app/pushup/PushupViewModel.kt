@@ -56,7 +56,7 @@ class PushupViewModel : ViewModel() {
         counter.depth = saved
     }
 
-    fun setDepth(value: Depth) {
+    fun changeDepth(value: Depth) {
         depth = value
         counter.depth = value
         counter.resetTracking()

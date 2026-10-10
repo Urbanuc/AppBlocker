@@ -10,6 +10,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Size
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,6 +23,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -39,6 +41,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LockOpen
@@ -201,13 +205,20 @@ private fun CameraCounter(vm: PushupViewModel) {
         providerFuture.addListener({
             try {
                 val provider = providerFuture.get()
-                val selector = ResolutionSelector.Builder()
+                val previewSelector = ResolutionSelector.Builder()
                     .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                     .build()
-                val preview = Preview.Builder().setResolutionSelector(selector).build()
+                // Small frames keep pose detection fast (fast push-ups need a high frame rate).
+                val analysisSelector = ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(
+                        ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+                    )
+                    .build()
+                val preview = Preview.Builder().setResolutionSelector(previewSelector).build()
                 preview.setSurfaceProvider(previewView.surfaceProvider)
                 val analysis = ImageAnalysis.Builder()
-                    .setResolutionSelector(selector)
+                    .setResolutionSelector(analysisSelector)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .build()
@@ -248,8 +259,8 @@ private fun CameraCounter(vm: PushupViewModel) {
         Text(
             when {
                 cameraError != null -> cameraError!!
-                angle == null -> "Get your whole side in view"
-                else -> "Elbow ${angle.toInt()}° · ${if (vm.isDown) "DOWN" else "UP"}"
+                angle == null -> "Turn sideways so the camera sees your arm"
+                else -> "Elbow ${angle.toInt()}° · ${if (vm.isDown) "DOWN" else "UP"} · ${vm.fps} fps"
             },
             style = MaterialTheme.typography.labelLarge,
             color = Color.White,
@@ -367,7 +378,10 @@ private fun Controls(vm: PushupViewModel, onFinish: () -> Unit, onCancel: () -> 
     val minutes = total / LockdownStore.PUSHUPS_PER_MINUTE
     val toNext = LockdownStore.PUSHUPS_PER_MINUTE - total % LockdownStore.PUSHUPS_PER_MINUTE
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = vm.mode == CountMode.CAMERA, onClick = { vm.mode = CountMode.CAMERA }, label = { Text("Camera") })
             FilterChip(selected = vm.mode == CountMode.PROXIMITY, onClick = { vm.mode = CountMode.PROXIMITY }, label = { Text("Proximity") })
@@ -385,15 +399,6 @@ private fun Controls(vm: PushupViewModel, onFinish: () -> Unit, onCancel: () -> 
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
-        if (vm.mode == CountMode.CAMERA) {
-            Text(
-                "Lean the phone on the floor about 2 m to your side, so your whole body is in view.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
         Spacer(Modifier.height(12.dp))
         BigButton(
             text = if (minutes > 0) "Finish · unlock $minutes min" else "Finish",
@@ -402,6 +407,38 @@ private fun Controls(vm: PushupViewModel, onFinish: () -> Unit, onCancel: () -> 
             container = LockdownColors.Unlock,
             content = Color(0xFF00281A),
         )
+        if (vm.mode == CountMode.CAMERA) {
+            Spacer(Modifier.height(8.dp))
+            val feedback = when {
+                vm.tooShallow != null -> "Go lower: you reached ${vm.tooShallow}°, need under ${vm.depth.downAngle.toInt()}°"
+                vm.lastRepRange != null -> "Last rep: ${vm.lastRepRange!!.first}° → ${vm.lastRepRange!!.second}°"
+                else -> "Down below ${vm.depth.downAngle.toInt()}°, up above ${vm.depth.upAngle.toInt()}° = 1 rep"
+            }
+            Text(
+                feedback,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (vm.tooShallow != null) LockdownColors.Warning else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Depth.entries.forEach { d ->
+                    FilterChip(
+                        selected = vm.depth == d,
+                        onClick = { vm.setDepth(d) },
+                        label = { Text(d.label) },
+                    )
+                }
+            }
+            Text(
+                "Phone on its side (landscape), leaning on the floor about 2 m away, " +
+                    "so your side and the arm closest to the phone are in view.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         TextButton(onClick = onCancel, modifier = Modifier.width(200.dp)) { Text("Cancel") }
     }
 }

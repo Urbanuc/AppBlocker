@@ -67,6 +67,8 @@ data class LockdownState(
     val unlockUntil: Long = 0L,
     /** Push-ups that did not add up to a full minute yet. */
     val pushupCarry: Int = 0,
+    /** How deep a push-up must go to count (Depth enum name). */
+    val pushupDepth: String = "NORMAL",
     /** Apps whose daily limit ran out on [exhaustedDay]. */
     val exhaustedDay: String = "",
     val exhaustedPackages: List<String> = emptyList(),

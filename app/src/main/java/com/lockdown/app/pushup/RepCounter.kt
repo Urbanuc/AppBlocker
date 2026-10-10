@@ -4,38 +4,77 @@ import android.graphics.PointF
 import kotlin.math.abs
 import kotlin.math.atan2
 
+/** How deep a push-up has to go to count. Elbow angles as measured by the pose model. */
+enum class Depth(val label: String, val downAngle: Double, val upAngle: Double) {
+    DEEP("Deep", 90.0, 160.0),
+    NORMAL("Normal", 105.0, 150.0),
+    EASY("Easy", 120.0, 145.0),
+}
+
 /**
- * Counts push-ups from the elbow angle: a rep is going below [downAngle] and back above [upAngle].
- * A short moving average smooths out jitter from the pose model.
+ * Counts push-ups from the elbow angle: a rep is going below the depth's down angle and back
+ * above its up angle. A median of the last 3 frames removes single-frame glitches.
  */
-class RepCounter(
-    private val downAngle: Double = 90.0,
-    private val upAngle: Double = 160.0,
-) {
+class RepCounter(var depth: Depth = Depth.NORMAL) {
     private val window = ArrayDeque<Double>()
+    private var lastRepAt = 0L
+    private var lowestThisRep = 999.0
+    private var highestThisRep = 0.0
+    private var lowestSinceTop = 999.0
 
     var reps = 0
         private set
     var isDown = false
         private set
 
+    /** Lowest and highest angle of the last counted rep, to show how deep you went. */
+    var lastRepRange: Pair<Int, Int>? = null
+        private set
+
+    /** Set when you came back up without going deep enough. */
+    var tooShallow: Int? = null
+        private set
+
     /** Feeds one elbow angle; returns the smoothed angle. */
-    fun onAngle(angle: Double): Double {
+    fun onAngle(angle: Double, timeMillis: Long): Double {
         window.addLast(angle)
         while (window.size > 3) window.removeFirst()
-        val smooth = window.average()
-        if (!isDown && smooth < downAngle) {
-            isDown = true
-        } else if (isDown && smooth > upAngle) {
+        val smooth = window.sorted()[window.size / 2]
+        lowestThisRep = minOf(lowestThisRep, smooth)
+        highestThisRep = maxOf(highestThisRep, smooth)
+
+        if (!isDown) {
+            lowestSinceTop = minOf(lowestSinceTop, smooth)
+            if (smooth < depth.downAngle) {
+                isDown = true
+                tooShallow = null
+            } else if (smooth > depth.upAngle) {
+                // Back at the top without a real rep: tell the user if they dipped but not enough.
+                if (lowestSinceTop < depth.upAngle - 20) tooShallow = lowestSinceTop.toInt()
+                lowestSinceTop = smooth
+            }
+        } else if (smooth > depth.upAngle) {
             isDown = false
-            reps++
+            // Ignore impossibly fast "reps" (pose glitches).
+            if (timeMillis - lastRepAt > 400L) {
+                reps++
+                lastRepAt = timeMillis
+                lastRepRange = lowestThisRep.toInt() to highestThisRep.toInt()
+            }
+            lowestThisRep = smooth
+            highestThisRep = smooth
+            lowestSinceTop = smooth
         }
         return smooth
     }
 
-    fun reset() {
+    /** Forget the smoothing window, e.g. after switching arms. Keeps the count. */
+    fun resetTracking() {
         window.clear()
         isDown = false
+        lowestThisRep = 999.0
+        highestThisRep = 0.0
+        lowestSinceTop = 999.0
     }
 }
 

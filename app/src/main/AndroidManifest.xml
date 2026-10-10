@@ -62,9 +62,12 @@
             android:launchMode="singleTask"
             android:taskAffinity="com.lockdown.app.block" />
 
+        <!-- Landscape even with auto-rotate off: a side view of a push-up is wide, and the
+             pose model needs the camera image the right way up. -->
         <activity
             android:name=".pushup.PushupActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
 
         <service
             android:name=".service.BlockerAccessibilityService"

@@ -40,6 +40,7 @@ import com.lockin.app.session.Phase
 import com.lockin.app.ui.feed.FeedScreen
 import com.lockin.app.ui.feed.FullscreenViewer
 import com.lockin.app.ui.session.SessionScreen
+import com.lockin.app.ui.stats.StatsScreen
 import com.lockin.app.ui.theme.Gold
 import com.lockin.app.ui.theme.GoldBright
 import com.lockin.app.ui.theme.GoldDeep
@@ -93,7 +94,7 @@ fun LockInApp(vm: MainViewModel = viewModel()) {
                 when (tab) {
                     Tab.Session -> SessionScreen(vm)
                     Tab.Feed -> FeedScreen(vm, onOpen = { openId = it })
-                    Tab.Stats -> Placeholder("Stats", "Heatmap, streaks and charts land in step 4.")
+                    Tab.Stats -> StatsScreen(vm)
                     Tab.Friends -> Placeholder("Friends", "Leaderboard lands in step 5.")
                 }
             }

@@ -7,6 +7,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -34,6 +37,7 @@ import com.lockin.app.ui.theme.GoldDeep
 import com.lockin.app.ui.theme.Hairline
 import com.lockin.app.ui.theme.Ink
 import com.lockin.app.ui.theme.Mist
+import com.lockin.app.ui.theme.Surface1
 import com.lockin.app.ui.theme.Surface2
 import com.lockin.app.ui.theme.Surface3
 
@@ -139,4 +143,25 @@ fun categoryColor(name: String, categories: List<CategoryEntity>): Color {
     // Category was deleted: derive a stable colour from the name.
     val fallback = intArrayOf(0xFFB58AD6.toInt(), 0xFFE08FA3.toInt(), 0xFF5FC4BF.toInt(), 0xFFD9D26A.toInt(), 0xFFE39B55.toInt())
     return Color(fallback[(name.hashCode() and Int.MAX_VALUE) % fallback.size])
+}
+
+/** Rounded dark card with a title and a one-line subtitle. */
+@Composable
+fun SectionCard(title: String, subtitle: String, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Surface1)
+            .border(1.dp, Hairline, shape)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = Bone)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Mist)
+        }
+        content()
+    }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
@@ -29,7 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lockin.app.BuildConfig
+import com.lockin.app.MainViewModel
+import com.lockin.app.session.LiveSession
+import com.lockin.app.session.Phase
+import com.lockin.app.ui.session.SessionScreen
 import com.lockin.app.ui.theme.Gold
 import com.lockin.app.ui.theme.GoldBright
 import com.lockin.app.ui.theme.GoldDeep
@@ -43,35 +50,41 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun LockInApp() {
+fun LockInApp(vm: MainViewModel = viewModel()) {
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tab = Tab.entries[tabIndex]
+    val live by LiveSession.state.collectAsStateWithLifecycle()
+    // While a session is counting down, recording or being summarised the whole screen belongs to it.
+    val sessionBusy = live.phase != Phase.IDLE
+    val tab = if (sessionBusy) Tab.Session else Tab.entries[tabIndex]
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Tab.entries.forEachIndexed { index, t ->
-                    NavigationBarItem(
-                        selected = index == tabIndex,
-                        onClick = { tabIndex = index },
-                        icon = { Icon(t.icon, contentDescription = t.label) },
-                        label = { Text(t.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = GoldBright,
-                            selectedTextColor = Gold,
-                            indicatorColor = GoldDeep,
-                            unselectedIconColor = Mist,
-                            unselectedTextColor = Mist,
-                        ),
-                    )
+            if (!sessionBusy) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Tab.entries.forEachIndexed { index, t ->
+                        NavigationBarItem(
+                            selected = index == tabIndex,
+                            onClick = { tabIndex = index },
+                            icon = { Icon(t.icon, contentDescription = t.label) },
+                            label = { Text(t.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = GoldBright,
+                                selectedTextColor = Gold,
+                                indicatorColor = GoldDeep,
+                                unselectedIconColor = Mist,
+                                unselectedTextColor = Mist,
+                            ),
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
-                Tab.Session -> Placeholder("Session", "Camera, timer and auto-dim land in step 2.")
+                Tab.Session -> SessionScreen(vm)
                 Tab.Feed -> Placeholder("Feed", "Your timelapses land in step 3.")
                 Tab.Stats -> Placeholder("Stats", "Heatmap, streaks and charts land in step 4.")
                 Tab.Friends -> Placeholder("Friends", "Leaderboard lands in step 5.")

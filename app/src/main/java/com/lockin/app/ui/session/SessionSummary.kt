@@ -97,10 +97,18 @@ fun SummaryContent(vm: MainViewModel, live: LiveState, categories: List<Category
             )
         }
         Text(
-            "${live.frames} frames captured",
+            if (live.videoSaved) "${live.frames} frames captured · ${formatClock(live.frames * 1000L / 30)} timelapse"
+            else "${live.frames} frames captured",
             style = MaterialTheme.typography.bodySmall,
             color = Mist,
         )
+        if (!live.videoSaved) {
+            Text(
+                "The video couldn't be saved on this phone, but your time is recorded.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Danger,
+            )
+        }
 
         Spacer(Modifier.height(20.dp))
         SectionLabel("Caption")

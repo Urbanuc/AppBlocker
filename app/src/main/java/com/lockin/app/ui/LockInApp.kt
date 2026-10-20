@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +37,8 @@ import com.lockin.app.BuildConfig
 import com.lockin.app.MainViewModel
 import com.lockin.app.session.LiveSession
 import com.lockin.app.session.Phase
+import com.lockin.app.ui.feed.FeedScreen
+import com.lockin.app.ui.feed.FullscreenViewer
 import com.lockin.app.ui.session.SessionScreen
 import com.lockin.app.ui.theme.Gold
 import com.lockin.app.ui.theme.GoldBright
@@ -52,43 +55,62 @@ enum class Tab(val label: String, val icon: ImageVector) {
 @Composable
 fun LockInApp(vm: MainViewModel = viewModel()) {
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     val live by LiveSession.state.collectAsStateWithLifecycle()
+    val sessions by vm.sessions.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     // While a session is counting down, recording or being summarised the whole screen belongs to it.
     val sessionBusy = live.phase != Phase.IDLE
     val tab = if (sessionBusy) Tab.Session else Tab.entries[tabIndex]
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (!sessionBusy) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Tab.entries.forEachIndexed { index, t ->
-                        NavigationBarItem(
-                            selected = index == tabIndex,
-                            onClick = { tabIndex = index },
-                            icon = { Icon(t.icon, contentDescription = t.label) },
-                            label = { Text(t.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = GoldBright,
-                                selectedTextColor = Gold,
-                                indicatorColor = GoldDeep,
-                                unselectedIconColor = Mist,
-                                unselectedTextColor = Mist,
-                            ),
-                        )
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                if (!sessionBusy) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Tab.entries.forEachIndexed { index, t ->
+                            NavigationBarItem(
+                                selected = index == tabIndex,
+                                onClick = { tabIndex = index },
+                                icon = { Icon(t.icon, contentDescription = t.label) },
+                                label = { Text(t.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = GoldBright,
+                                    selectedTextColor = Gold,
+                                    indicatorColor = GoldDeep,
+                                    unselectedIconColor = Mist,
+                                    unselectedTextColor = Mist,
+                                ),
+                            )
+                        }
                     }
                 }
+            },
+        ) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                when (tab) {
+                    Tab.Session -> SessionScreen(vm)
+                    Tab.Feed -> FeedScreen(vm, onOpen = { openId = it })
+                    Tab.Stats -> Placeholder("Stats", "Heatmap, streaks and charts land in step 4.")
+                    Tab.Friends -> Placeholder("Friends", "Leaderboard lands in step 5.")
+                }
             }
-        },
-    ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
-                Tab.Session -> SessionScreen(vm)
-                Tab.Feed -> Placeholder("Feed", "Your timelapses land in step 3.")
-                Tab.Stats -> Placeholder("Stats", "Heatmap, streaks and charts land in step 4.")
-                Tab.Friends -> Placeholder("Friends", "Leaderboard lands in step 5.")
-            }
+        }
+
+        // Fullscreen playback sits above everything, including the bottom bar.
+        val open = openId?.let { id -> sessions.firstOrNull { it.id == id } }
+        if (open != null && !sessionBusy) {
+            FullscreenViewer(
+                session = open,
+                categories = categories,
+                onClose = { openId = null },
+                onDelete = {
+                    vm.discardSession(open.id)
+                    openId = null
+                },
+            )
         }
     }
 }

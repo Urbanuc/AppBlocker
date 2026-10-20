@@ -17,6 +17,8 @@ data class LiveState(
     val startedAt: Long = 0L,
     /** Set once the session row exists in the database. */
     val finishedSessionId: Long? = null,
+    /** False if the MP4 could not be written (the session and its stats are still saved). */
+    val videoSaved: Boolean = true,
     val error: String? = null,
 )
 

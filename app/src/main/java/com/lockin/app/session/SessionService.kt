@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.ceil
 
 /**
@@ -48,6 +49,10 @@ class SessionService : LifecycleService() {
     private var frameCount = 0
     private var countdownEndsAt = 0L
 
+    // Output of the current session.
+    private var encoder: TimelapseEncoder? = null
+    private var thumbFile: File? = null
+
     override fun onCreate() {
         super.onCreate()
         engine = CaptureEngine(this, this, processor, ::shouldCaptureFrame, ::onFrame)
@@ -68,6 +73,8 @@ class SessionService : LifecycleService() {
 
     override fun onDestroy() {
         engine.stop()
+        encoder?.abort()
+        encoder = null
         releaseWakeLock()
         val phase = LiveSession.state.value.phase
         if (phase == Phase.COUNTDOWN || phase == Phase.RECORDING || phase == Phase.PAUSED) {
@@ -110,6 +117,16 @@ class SessionService : LifecycleService() {
     }
 
     private fun beginRecording() {
+        val stamp = System.currentTimeMillis()
+        val dir = lockIn.repository.sessionsDir
+        try {
+            encoder = TimelapseEncoder(File(dir, "session_$stamp.mp4"), processor.width, processor.height)
+            thumbFile = File(dir, "session_$stamp.jpg")
+        } catch (t: Throwable) {
+            Log.e(TAG, "Video encoder failed to start", t)
+            fail("Couldn't start the video encoder on this phone.")
+            return
+        }
         synchronized(clockLock) {
             accumulatedMs = 0L
             runningSince = SystemClock.elapsedRealtime()
@@ -154,6 +171,8 @@ class SessionService : LifecycleService() {
     private fun cancelSession() {
         ticker?.cancel()
         engine.stop()
+        encoder?.abort()
+        encoder = null
         LiveSession.reset()
         shutdown()
     }
@@ -167,33 +186,58 @@ class SessionService : LifecycleService() {
         engine.stop()
 
         lifecycleScope.launch {
-            val id = withContext(Dispatchers.IO) {
-                engine.awaitIdle()
+            val saved = withContext(Dispatchers.IO) {
+                engine.awaitIdle() // let a frame that is mid-encode finish first
                 persist(snapshot, finalMs)
             }
-            LiveSession.state.update { it.copy(phase = Phase.FINISHED, finishedSessionId = id) }
+            LiveSession.state.update {
+                it.copy(phase = Phase.FINISHED, finishedSessionId = saved.first, videoSaved = saved.second)
+            }
             shutdown()
         }
     }
 
-    private suspend fun persist(snapshot: LiveState, durationMs: Long): Long? = try {
-        lockIn.repository.insertSession(
-            SessionEntity(
-                category = snapshot.category,
-                startedAt = snapshot.startedAt,
-                durationMs = durationMs,
-                goalMs = snapshot.goalMs,
-                frames = frameCount,
-            ),
-        )
-    } catch (t: Throwable) {
-        Log.e(TAG, "Could not save session", t)
-        null
+    /** Closes the MP4, writes the thumbnail and inserts the row. Returns (session id, video saved). */
+    private suspend fun persist(snapshot: LiveState, durationMs: Long): Pair<Long?, Boolean> {
+        val enc = encoder
+        encoder = null
+        val videoOk = enc?.finish() ?: false
+
+        val thumb = thumbFile
+        var thumbName: String? = null
+        if (thumb != null && frameCount > 0) {
+            try {
+                if (!thumb.exists()) processor.saveThumbnail(thumb)
+                thumbName = thumb.name
+            } catch (t: Throwable) {
+                Log.w(TAG, "Thumbnail failed", t)
+            }
+        }
+
+        val id = try {
+            lockIn.repository.insertSession(
+                SessionEntity(
+                    category = snapshot.category,
+                    startedAt = snapshot.startedAt,
+                    durationMs = durationMs,
+                    goalMs = snapshot.goalMs,
+                    videoFile = if (videoOk) enc?.file?.name else null,
+                    thumbFile = thumbName,
+                    frames = frameCount,
+                ),
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "Could not save session", t)
+            null
+        }
+        return id to videoOk
     }
 
     private fun fail(message: String) {
         ticker?.cancel()
         engine.stop()
+        encoder?.abort()
+        encoder = null
         LiveSession.state.value = LiveState(error = message)
         shutdown()
     }
@@ -228,9 +272,20 @@ class SessionService : LifecycleService() {
         return true
     }
 
-    private fun onFrame(@Suppress("UNUSED_PARAMETER") pixels: IntArray) {
+    /** Analysis thread: appends one captured frame to the video. */
+    private fun onFrame(pixels: IntArray) {
+        val enc = encoder ?: return
+        enc.encode(pixels) // throws if the encoder is broken; the engine logs it and skips the frame
         frameCount++
         val count = frameCount
+        // A settled frame makes the best thumbnail: take one early, then refresh it after a minute.
+        if (count == 3 || count == 30) {
+            try {
+                thumbFile?.let { processor.saveThumbnail(it) }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Thumbnail failed", t)
+            }
+        }
         LiveSession.state.update { it.copy(frames = count) }
     }
 

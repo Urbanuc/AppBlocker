@@ -52,7 +52,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
+          tag_name: lockin-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           name: LockIn build ${{ github.run_number }}
           body: |
@@ -62,4 +62,3 @@ jobs:
 
             Install: download the `.apk` below on your phone and open it.
           files: LockIn-${{ github.run_number }}.apk
-          make_latest: true

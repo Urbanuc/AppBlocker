@@ -313,7 +313,7 @@ class SocialRepository(private val context: Context) {
 
     suspend fun loadProfiles(uids: List<String>): Map<String, UserProfile> {
         val wanted = uids.distinct()
-        val missing = wanted.filter { it !in profileCache }
+        val missing = wanted.filter { !profileCache.containsKey(it) }
         if (missing.isNotEmpty()) {
             coroutineScope {
                 missing.map { id ->

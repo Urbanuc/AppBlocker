@@ -2,6 +2,7 @@ package com.lockin.app
 
 import android.app.Application
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lockin.app.data.CategoryEntity
@@ -10,6 +11,7 @@ import com.lockin.app.data.SessionEntity
 import com.lockin.app.data.saveAvatar
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -45,6 +47,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     avatarFile = avatar,
                 ),
             )
+            publishProfileQuietly()
         }
     }
 
@@ -59,11 +62,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Runs on the app scope so the write completes even if the screen goes away. */
     fun saveCaption(sessionId: Long?, caption: String) {
         if (sessionId == null) return
-        container.appScope.launch { repo.setCaption(sessionId, caption.trim()) }
+        container.appScope.launch {
+            repo.setCaption(sessionId, caption.trim())
+            syncQuietly()
+        }
     }
 
     fun discardSession(sessionId: Long?) {
         if (sessionId == null) return
-        container.appScope.launch { repo.deleteSession(sessionId) }
+        container.appScope.launch {
+            val session = repo.getSession(sessionId)
+            repo.deleteSession(sessionId)
+            val social = container.social
+            if (session != null && social != null && social.uid != null) {
+                try {
+                    social.deleteRemoteSession(session, repo, repo.categories.first())
+                } catch (e: Exception) {
+                    Log.w("MainViewModel", "Could not remove the shared copy", e)
+                }
+            }
+        }
+    }
+
+    /** Uploads new sessions to friends if Firebase is set up and you're signed in. Never throws. */
+    private suspend fun syncQuietly() {
+        val social = container.social ?: return
+        if (social.uid == null) return
+        try {
+            social.syncPending(repo, repo.categories.first())
+        } catch (e: Exception) {
+            Log.w("MainViewModel", "Sync postponed", e)
+        }
+    }
+
+    private suspend fun publishProfileQuietly() {
+        val social = container.social ?: return
+        if (social.uid == null) return
+        try {
+            val profile = container.prefs.profile.value
+            social.publishProfile(profile, profile.avatarFile?.let { File(container.filesDir, it) })
+        } catch (e: Exception) {
+            Log.w("MainViewModel", "Profile publish postponed", e)
+        }
     }
 }

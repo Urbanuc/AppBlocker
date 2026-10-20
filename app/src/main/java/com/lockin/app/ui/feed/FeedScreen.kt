@@ -66,7 +66,7 @@ import com.lockin.app.ui.theme.Surface2
 import kotlin.math.abs
 
 @Composable
-fun FeedScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
+fun FeedScreen(vm: MainViewModel, mode: Int, onMode: (Int) -> Unit, onOpen: (Long) -> Unit) {
     val sessions by vm.sessions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     var deleteTarget by remember { mutableStateOf<SessionEntity?>(null) }
@@ -91,14 +91,17 @@ fun FeedScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "header") {
-            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Feed", style = MaterialTheme.typography.displaySmall, color = Bone)
-                Text(
-                    text = if (sessions.isEmpty()) "Your focus sessions will live here."
-                    else "${sessions.size} session${if (sessions.size == 1) "" else "s"} · long-press a card to delete",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Mist,
-                )
+            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Feed", style = MaterialTheme.typography.displaySmall, color = Bone)
+                    Text(
+                        text = if (sessions.isEmpty()) "Your focus sessions will live here."
+                        else "${sessions.size} session${if (sessions.size == 1) "" else "s"} · long-press a card to delete",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Mist,
+                    )
+                }
+                FeedModeSwitch(mode, onMode)
             }
         }
         if (sessions.isEmpty()) {

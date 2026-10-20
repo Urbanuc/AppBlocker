@@ -48,12 +48,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.text.KeyboardOptions
+import com.lockin.app.BuildConfig
 import com.lockin.app.MainViewModel
 import com.lockin.app.lockIn
 import com.lockin.app.session.LiveSession
@@ -241,7 +243,13 @@ private fun SetupContent(vm: MainViewModel, error: String?) {
                 startPermissions.launch(wanted.toTypedArray())
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Text(
+            "LockIn · build ${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.labelSmall,
+            color = Mist,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
     }
 
     if (showAdd) {

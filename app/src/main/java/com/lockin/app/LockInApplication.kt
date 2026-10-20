@@ -4,10 +4,12 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import com.google.firebase.FirebaseApp
 import com.lockin.app.data.AppDatabase
 import com.lockin.app.data.LockInRepository
 import com.lockin.app.data.Prefs
 import com.lockin.app.session.SessionService
+import com.lockin.app.social.SocialRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +20,11 @@ class LockInApplication : Application() {
         private set
     lateinit var prefs: Prefs
         private set
+
+    /** Null unless this build contains google-services.json (see README: Firebase setup). */
+    val social: SocialRepository? by lazy {
+        if (FirebaseApp.getApps(this).isNotEmpty()) SocialRepository(this) else null
+    }
 
     /** Outlives screens, so saves finish even if you leave the app right after tapping Save. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

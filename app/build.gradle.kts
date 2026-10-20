@@ -5,6 +5,13 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Firebase is optional: the google-services plugin only runs when the config file is present,
+// either committed locally or written by CI from the GOOGLE_SERVICES_JSON secret.
+// Without it the app still builds and the Friends tab explains how to set Firebase up.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.lockin.app"
     compileSdk = 35
@@ -82,4 +89,12 @@ dependencies {
     implementation(libs.media3.ui)
 
     implementation(libs.coil.compose)
+
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.credentials.core)
+    implementation(libs.credentials.play.auth)
+    implementation(libs.google.id)
+    implementation(libs.kotlinx.coroutines.play.services)
 }

@@ -38,6 +38,16 @@ object BlockEngine {
         return until
     }
 
+    /**
+     * Whether Lockdown has anything to do in the background. With no limits, no study session and
+     * no unlock time running, the services go idle to save battery.
+     */
+    fun needsBackground(state: LockdownState, now: Long): Boolean =
+        state.limits.isNotEmpty() ||
+            state.session != null ||
+            unlocked(state, now) ||
+            exhaustedToday(state).isNotEmpty()
+
     fun decide(state: LockdownState, packageName: String, now: Long): BlockDecision? {
         if (unlocked(state, now)) return null
 

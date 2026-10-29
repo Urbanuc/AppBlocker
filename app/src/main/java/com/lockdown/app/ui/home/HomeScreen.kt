@@ -177,7 +177,7 @@ private fun QuickStart(state: LockdownState, onOpenStudy: () -> Unit) {
             onStart = {
                 confirm = null
                 LockdownStore.startSession(list, d.studyMinutes, d.breakMinutes, d.rounds)
-                LockdownService.start(context)
+                LockdownService.sync(context)
             },
         )
     }

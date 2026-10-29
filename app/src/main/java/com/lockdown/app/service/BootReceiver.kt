@@ -11,7 +11,7 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             "android.intent.action.QUICKBOOT_POWERON",
-            -> LockdownService.start(context)
+            -> LockdownService.sync(context)
         }
     }
 }

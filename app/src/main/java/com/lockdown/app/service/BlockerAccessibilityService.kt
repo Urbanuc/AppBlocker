@@ -70,6 +70,9 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var usageBaseAt = 0L
     private var usageRequestPending = false
 
+    /** True while the once-a-second checks are paused because there's nothing to block. */
+    private var idle = false
+
     private val ticker = object : Runnable {
         override fun run() {
             try {
@@ -77,7 +80,40 @@ class BlockerAccessibilityService : AccessibilityService() {
             } catch (t: Throwable) {
                 Log.w(TAG, "tick failed", t)
             }
-            handler.postDelayed(this, 1000L)
+            if (BlockEngine.needsBackground(LockdownStore.current, System.currentTimeMillis())) {
+                handler.postDelayed(this, 1000L)
+            } else {
+                goIdle()
+            }
+        }
+    }
+
+    /** Called when the saved state changes, so a new limit or session starts the checks again. */
+    fun onStateChanged() {
+        if (idle && BlockEngine.needsBackground(LockdownStore.current, System.currentTimeMillis())) {
+            idle = false
+            setEventTypes(idle = false)
+            handler.removeCallbacks(ticker)
+            handler.post(ticker)
+        }
+    }
+
+    private fun goIdle() {
+        idle = true
+        floatingTimer?.hide()
+        setEventTypes(idle = true)
+    }
+
+    /** While idle, only app switches are reported; the frequent content-change events are switched off. */
+    private fun setEventTypes(idle: Boolean) {
+        runCatching {
+            val info = serviceInfo ?: return
+            info.eventTypes = if (idle) {
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            } else {
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            }
+            serviceInfo = info
         }
     }
 
@@ -87,9 +123,10 @@ class BlockerAccessibilityService : AccessibilityService() {
         appLabel = getString(R.string.app_name)
         ignored = buildIgnoredPackages()
         floatingTimer = FloatingTimer(this)
+        idle = false
         handler.removeCallbacks(ticker)
         handler.post(ticker)
-        LockdownService.start(this)
+        LockdownService.sync(this)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {

@@ -22,6 +22,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Starting from the foreground always works; also revives the service if Samsung killed it.
-        LockdownService.start(this)
+        LockdownService.sync(this)
     }
 }

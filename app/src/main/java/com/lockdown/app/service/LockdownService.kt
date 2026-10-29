@@ -27,9 +27,15 @@ class LockdownService : Service() {
     companion object {
         private const val TAG = "LockdownService"
 
-        fun start(context: Context) {
+        /** Runs the service only while there is something to watch; otherwise stops it to save battery. */
+        fun sync(context: Context) {
+            val intent = Intent(context, LockdownService::class.java)
+            if (!BlockEngine.needsBackground(LockdownStore.current, System.currentTimeMillis())) {
+                context.stopService(intent)
+                return
+            }
             try {
-                ContextCompat.startForegroundService(context, Intent(context, LockdownService::class.java))
+                ContextCompat.startForegroundService(context, intent)
             } catch (e: Exception) {
                 // Android may refuse a start from the background; the next app open or boot retries.
                 Log.w(TAG, "Could not start the foreground service", e)
@@ -86,6 +92,12 @@ class LockdownService : Service() {
         LockdownStore.rolloverIfNeeded()
         checkSession(now)
         evaluateRewardsOncePerDay()
+        if (!BlockEngine.needsBackground(LockdownStore.current, now)) {
+            // Nothing left to watch (no limits, session over, unlock time used up).
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
         val info = describe(now)
         if (info != lastStatus) {
             lastStatus = info

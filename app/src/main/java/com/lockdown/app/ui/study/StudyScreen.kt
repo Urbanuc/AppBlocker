@@ -319,7 +319,7 @@ private fun SessionSetup(state: LockdownState) {
             onStart = {
                 confirming = false
                 LockdownStore.startSession(selected, studyMinutes, breakMinutes, rounds)
-                LockdownService.start(context)
+                LockdownService.sync(context)
             },
         )
     }

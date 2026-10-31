@@ -1,0 +1,8 @@
+{
+  "name": "nnn-control-e2e-gateway",
+  "private": true,
+  "description": "TEST ONLY: minimal Supabase-compatible gateway (auth, REST, storage, realtime) over a local PostgreSQL.",
+  "type": "module",
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": { "pg": "^8.13.0", "ws": "^8.18.0" }
+}

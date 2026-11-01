@@ -45,3 +45,6 @@ next-env.d.ts
 /e2e/shots/
 /e2e/gateway/files/
 /e2e/gateway/node_modules/
+
+# generated download bundles
+/dist-zip/

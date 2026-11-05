@@ -201,11 +201,16 @@ private fun BlockScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(decision.packageName, size = 28.dp)
                     Spacer(Modifier.width(10.dp))
-                    Text(appName, style = MaterialTheme.typography.titleMedium)
+                    Text(appName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 decision.detail,

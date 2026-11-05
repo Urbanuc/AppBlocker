@@ -255,7 +255,8 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (now < state.settingsGraceUntil) return
         val hit = when (pkg) {
             in ACCESSIBILITY_PACKAGES -> true
-            in INSTALLER_PACKAGES -> windowMentionsLockdown(exact = false)
+            // Only the uninstall dialog: installing an update of Lockdown must keep working.
+            in INSTALLER_PACKAGES -> windowMentionsLockdown(exact = false) && isUninstallWindow()
             else -> foregroundClass?.contains("ccessibility") == true || windowMentionsLockdown(exact = true)
         }
         if (!hit) return
@@ -270,6 +271,16 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     /** True if the screen shows "Lockdown" (exact = as a whole label, e.g. the App info title). */
+    /** The package installer is asking to uninstall (not install or update) an app. */
+    private fun isUninstallWindow(): Boolean {
+        if (foregroundClass?.contains("uninstall", ignoreCase = true) == true) return true
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return false
+        // "Uninstall" in English, "Odstrani" in Slovenian.
+        return listOf("uninstall", "odstran").any { word ->
+            runCatching { root.findAccessibilityNodeInfosByText(word) }.getOrNull()?.isNotEmpty() == true
+        }
+    }
+
     private fun windowMentionsLockdown(exact: Boolean): Boolean {
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return false
         val nodes = runCatching { root.findAccessibilityNodeInfosByText(appLabel) }.getOrNull() ?: return false

@@ -198,11 +198,11 @@ class BlockerAccessibilityService : AccessibilityService() {
         evaluate()
     }
 
-    /** Shows the earned unlock time counting down; when it hits 0 the normal checks block again. */
+    /** Shows earned push-up time counting down (extra-time passes have no floating timer). */
     private fun updateFloatingTimer() {
         val state = LockdownStore.current
         val now = System.currentTimeMillis()
-        if (BlockEngine.unlocked(state, now)) {
+        if (BlockEngine.pushupUnlocked(state, now)) {
             floatingTimer?.show("\uD83D\uDD13 " + formatClock(state.unlockUntil - now))
         } else {
             floatingTimer?.hide()

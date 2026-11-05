@@ -252,6 +252,26 @@ object LockdownStore {
         }
     }
 
+    /** Uses one of today's extra-time passes: 30 minutes of every app. Returns false if none are left. */
+    fun useExtension(): Boolean {
+        val now = System.currentTimeMillis()
+        val today = Day.today()
+        var used = false
+        update { s ->
+            if (BlockEngine.extensionsLeft(s, today) <= 0) {
+                s
+            } else {
+                used = true
+                s.copy(
+                    extensionUntil = maxOf(now, s.extensionUntil) + BlockEngine.EXTENSION_MINUTES * 60_000L,
+                    extensionDay = today,
+                    extensionsUsed = (if (s.extensionDay == today) s.extensionsUsed else 0) + 1,
+                )
+            }
+        }
+        return used
+    }
+
     fun grantSettingsGrace(millis: Long = 60_000L) {
         update { it.copy(settingsGraceUntil = System.currentTimeMillis() + millis) }
     }

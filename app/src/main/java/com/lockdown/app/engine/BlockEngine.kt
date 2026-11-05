@@ -24,7 +24,18 @@ object BlockEngine {
     fun limitFor(state: LockdownState, packageName: String): AppLimit? =
         state.limits.firstOrNull { it.packageName == packageName && it.minutesPerDay > 0 }
 
-    fun unlocked(state: LockdownState, now: Long): Boolean = now < state.unlockUntil
+    /** Every app is open: earned push-up time or an extra-time pass is running. */
+    fun unlocked(state: LockdownState, now: Long): Boolean = pushupUnlocked(state, now) || extended(state, now)
+
+    fun pushupUnlocked(state: LockdownState, now: Long): Boolean = now < state.unlockUntil
+
+    fun extended(state: LockdownState, now: Long): Boolean = now < state.extensionUntil
+
+    const val EXTENSIONS_PER_DAY = 2
+    const val EXTENSION_MINUTES = 30
+
+    fun extensionsLeft(state: LockdownState, today: String = Day.today()): Int =
+        EXTENSIONS_PER_DAY - (if (state.extensionDay == today) state.extensionsUsed else 0)
 
     /** Strict mode: while a block is active, Lockdown's own settings pages are off limits. */
     fun strictActive(state: LockdownState, now: Long): Boolean =

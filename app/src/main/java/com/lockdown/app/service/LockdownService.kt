@@ -159,8 +159,11 @@ class LockdownService : Service() {
                 PhaseKind.DONE -> Unit
             }
         }
-        if (BlockEngine.unlocked(state, now)) {
+        if (BlockEngine.pushupUnlocked(state, now)) {
             return StatusInfo("Apps unlocked", "Earned with push-ups. Blocking resumes at 0.", state.unlockUntil)
+        }
+        if (BlockEngine.extended(state, now)) {
+            return StatusInfo("Extra time", "All apps are open. Blocking resumes at 0.", state.extensionUntil)
         }
         val usedUp = BlockEngine.exhaustedToday(state).size
         val text = when {

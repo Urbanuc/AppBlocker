@@ -53,6 +53,7 @@ import com.lockdown.app.engine.formatClock
 import com.lockdown.app.pushup.PushupActivity
 import com.lockdown.app.ui.components.AppIcon
 import com.lockdown.app.ui.components.BigButton
+import com.lockdown.app.ui.components.ExtraTimeButton
 import com.lockdown.app.ui.theme.LockdownColors
 import com.lockdown.app.ui.theme.LockdownTheme
 import kotlinx.coroutines.delay
@@ -234,6 +235,8 @@ private fun BlockScreen(
 private fun BlockActions(decision: BlockDecision, onHome: () -> Unit, onPushups: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (decision.kind != BlockKind.PROTECTED) {
+            val state by LockdownStore.state.collectAsState()
+            ExtraTimeButton(state, System.currentTimeMillis())
             BigButton(
                 text = "Do push-ups to unlock",
                 onClick = onPushups,

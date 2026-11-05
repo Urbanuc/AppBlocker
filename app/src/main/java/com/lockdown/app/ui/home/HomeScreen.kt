@@ -60,6 +60,7 @@ import com.lockdown.app.ui.stats.StreakCards
 import com.lockdown.app.ui.Tab
 import com.lockdown.app.ui.components.AppIcon
 import com.lockdown.app.ui.components.BigButton
+import com.lockdown.app.ui.components.ExtraTimeButton
 import com.lockdown.app.ui.limits.rememberTodayUsage
 import com.lockdown.app.ui.components.SectionCard
 import com.lockdown.app.ui.theme.LockdownColors
@@ -96,6 +97,7 @@ fun HomeScreen(
         item { StatusHero(state, now) }
         item { StreakCards(RewardsCalc.summarize(state)) }
         item { PushupCard(state) }
+        item { ExtraTimeCard(state, now) }
         if (!BlockEngine.sessionActive(state, now)) {
             item { QuickStart(state, onOpenStudy = { onOpenTab(Tab.Study) }) }
         }
@@ -130,6 +132,20 @@ private fun PushupCard(state: LockdownState) {
             container = LockdownColors.Unlock,
             content = Color(0xFF00281A),
         )
+    }
+}
+
+@Composable
+private fun ExtraTimeCard(state: LockdownState, now: Long) {
+    SectionCard {
+        Text("Extra time", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Need an app for something important? Open everything for 30 minutes, twice a day.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        ExtraTimeButton(state, now)
     }
 }
 
@@ -277,12 +293,19 @@ fun StatusHero(state: LockdownState, now: Long) {
                 caption = if (study) "${session.listName} apps are blocked" else "Apps are open until the break ends",
             )
         }
-        BlockEngine.unlocked(state, now) -> HeroCard(
+        BlockEngine.pushupUnlocked(state, now) -> HeroCard(
             icon = Icons.Rounded.LockOpen,
             accent = LockdownColors.Unlock,
             label = "Unlocked with push-ups",
             big = formatClock(state.unlockUntil - now),
             caption = "Blocking comes back when this hits zero",
+        )
+        BlockEngine.extended(state, now) -> HeroCard(
+            icon = Icons.Rounded.LockOpen,
+            accent = LockdownColors.Unlock,
+            label = "Extra time",
+            big = formatClock(state.extensionUntil - now),
+            caption = "All apps are open until this hits zero",
         )
         usedUp.isNotEmpty() -> HeroCard(
             icon = Icons.Rounded.Lock,

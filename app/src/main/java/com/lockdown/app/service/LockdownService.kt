@@ -162,8 +162,12 @@ class LockdownService : Service() {
         if (BlockEngine.pushupUnlocked(state, now)) {
             return StatusInfo("Apps unlocked", "Earned with push-ups. Blocking resumes at 0.", state.unlockUntil)
         }
-        if (BlockEngine.extended(state, now)) {
-            return StatusInfo("Extra time", "All apps are open. Blocking resumes at 0.", state.extensionUntil)
+        if (BlockEngine.hasExtraTime(state)) {
+            return StatusInfo(
+                "Extra time: ${com.lockdown.app.engine.formatDuration(state.extensionBalanceMs)} left",
+                "Only counts down while you use a blocked app",
+                null,
+            )
         }
         val usedUp = BlockEngine.exhaustedToday(state).size
         val text = when {

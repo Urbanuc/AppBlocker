@@ -195,7 +195,26 @@ class BlockerAccessibilityService : AccessibilityService() {
         // Window events can be missed (edge panels, split screen), so double-check the active window.
         val active = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
         if (active != null && active !in ignored) setForeground(active, null)
+        spendExtraTime()
         evaluate()
+    }
+
+    private var lastSpendAt = 0L
+
+    /** Extra time only runs down while you're actually in an app it is letting through. */
+    private fun spendExtraTime() {
+        val pkg = foregroundPkg
+        val state = LockdownStore.current
+        val now = System.currentTimeMillis()
+        val spending = pkg != null && pkg != packageName && pkg !in PROTECTED_PACKAGES &&
+            BlockEngine.hasExtraTime(state) &&
+            BlockEngine.decideIgnoringExtraTime(state, pkg, now) != null
+        if (!spending) {
+            lastSpendAt = 0L
+            return
+        }
+        if (lastSpendAt > 0L) LockdownStore.spendExtraTime((now - lastSpendAt).coerceIn(0L, 3000L))
+        lastSpendAt = now
     }
 
     /** Shows earned push-up time counting down (extra-time passes have no floating timer). */

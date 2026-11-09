@@ -70,6 +70,7 @@ object LockdownStore {
                 },
                 exhaustedDay = today,
                 exhaustedPackages = if (s.exhaustedDay == today) s.exhaustedPackages else emptyList(),
+                extensionBalanceMs = if (s.lastDay == today) s.extensionBalanceMs else 0L,
             )
         }
     }
@@ -188,7 +189,7 @@ object LockdownStore {
         }
     }
 
-    const val PUSHUPS_PER_MINUTE = 5
+    const val PUSHUPS_PER_MINUTE = 2
 
     /**
      * Adds finished push-ups: every 5 (plus any leftover from last time) unlock all apps for one
@@ -263,13 +264,18 @@ object LockdownStore {
             } else {
                 used = true
                 s.copy(
-                    extensionUntil = maxOf(now, s.extensionUntil) + BlockEngine.EXTENSION_MINUTES * 60_000L,
+                    extensionBalanceMs = s.extensionBalanceMs + BlockEngine.EXTENSION_MINUTES * 60_000L,
                     extensionDay = today,
                     extensionsUsed = (if (s.extensionDay == today) s.extensionsUsed else 0) + 1,
                 )
             }
         }
         return used
+    }
+
+    /** Spends extra time while a blocked app is open. */
+    fun spendExtraTime(millis: Long) = update { s ->
+        if (s.extensionBalanceMs <= 0L) s else s.copy(extensionBalanceMs = (s.extensionBalanceMs - millis).coerceAtLeast(0L))
     }
 
     fun grantSettingsGrace(millis: Long = 60_000L) {

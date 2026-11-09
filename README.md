@@ -33,7 +33,7 @@ Every push to GitHub builds a debug APK with GitHub Actions and publishes it as 
   Lower limits apply right away, higher limits or removing one only start tomorrow.
 - **Study sessions (Pomodoro)** – block lists like "School" and "Total", study/break length and rounds,
   big countdown, notification, vibration + sound when a phase ends.
-- **Push-up unlock** – 5 push-ups = 1 minute of all apps. Counted with the front camera and ML Kit Pose
+- **Push-up unlock** – 2 push-ups = 1 minute of all apps. Counted with the front camera and ML Kit Pose
   Detection (elbow below ~90° and back above ~160° = 1 rep) with a skeleton overlay, or with the proximity
   sensor. Earned time starts right away and shows as a floating timer.
 - **Rewards** – study streak, "under your limits" streak, push-ups today/this week/all time, badges.

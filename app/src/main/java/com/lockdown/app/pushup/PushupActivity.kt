@@ -82,7 +82,7 @@ import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
-/** Earn unlock time: 5 push-ups = 1 minute of all apps. */
+/** Earn unlock time: 2 push-ups = 1 minute of all apps. */
 class PushupActivity : ComponentActivity() {
 
     companion object {

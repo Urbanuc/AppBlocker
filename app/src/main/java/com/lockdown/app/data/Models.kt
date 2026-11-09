@@ -65,8 +65,11 @@ data class LockdownState(
     val studyDefaults: StudyDefaults = StudyDefaults(),
     /** Epoch millis until which every app is unlocked (earned with push-ups). */
     val unlockUntil: Long = 0L,
-    /** Epoch millis until which every app is open thanks to the 30-minute extra-time button. */
-    val extensionUntil: Long = 0L,
+    /**
+     * Extra time left (millis) from the 30-minute button. It only counts down while you are in an
+     * app that would otherwise be blocked, and is cleared at midnight.
+     */
+    val extensionBalanceMs: Long = 0L,
     /** How many extra-time passes were used on [extensionDay]. */
     val extensionDay: String = "",
     val extensionsUsed: Int = 0,

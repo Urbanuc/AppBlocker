@@ -250,7 +250,7 @@ private fun BlockActions(decision: BlockDecision, onHome: () -> Unit, onPushups:
                 content = androidx.compose.ui.graphics.Color(0xFF00281A),
             )
             Text(
-                "5 push-ups = 1 minute of all apps",
+                "${com.lockdown.app.data.LockdownStore.PUSHUPS_PER_MINUTE} push-ups = 1 minute of all apps",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

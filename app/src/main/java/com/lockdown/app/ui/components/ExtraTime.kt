@@ -18,29 +18,37 @@ import com.lockdown.app.engine.formatClock
 
 /** "+30 min extra time" with a confirm step, so a pass isn't used by an accidental tap. */
 @Composable
-fun ExtraTimeButton(state: LockdownState, now: Long) {
+fun ExtraTimeButton(state: LockdownState, @Suppress("UNUSED_PARAMETER") now: Long) {
     var confirming by remember { mutableStateOf(false) }
     val left = BlockEngine.extensionsLeft(state)
-    val running = BlockEngine.extended(state, now)
+    val balance = state.extensionBalanceMs
     BigButton(
         text = when {
-            running -> "Extra time: ${formatClock(state.extensionUntil - now)} left"
             left > 0 -> "+${BlockEngine.EXTENSION_MINUTES} min extra time ($left left today)"
+            balance > 0 -> "Extra time: ${formatClock(balance)} left"
             else -> "No extra time left today"
         },
         onClick = { confirming = true },
         icon = Icons.Rounded.Timer,
-        enabled = left > 0 && !running,
+        enabled = left > 0,
         container = MaterialTheme.colorScheme.surfaceContainerHigh,
         content = MaterialTheme.colorScheme.onSurface,
     )
+    if (balance > 0 && left > 0) {
+        Text(
+            "You still have ${formatClock(balance)} of extra time saved.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Use extra time?") },
             text = {
                 Text(
-                    "All apps open for ${BlockEngine.EXTENSION_MINUTES} minutes. " +
+                    "Adds ${BlockEngine.EXTENSION_MINUTES} minutes for your blocked apps. They only count down " +
+                        "while you actually use a blocked app, and expire at midnight. " +
                         "You have $left of ${BlockEngine.EXTENSIONS_PER_DAY} left today.",
                 )
             },

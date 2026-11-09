@@ -24,12 +24,13 @@ object BlockEngine {
     fun limitFor(state: LockdownState, packageName: String): AppLimit? =
         state.limits.firstOrNull { it.packageName == packageName && it.minutesPerDay > 0 }
 
-    /** Every app is open: earned push-up time or an extra-time pass is running. */
-    fun unlocked(state: LockdownState, now: Long): Boolean = pushupUnlocked(state, now) || extended(state, now)
+    /** Every app is open because earned push-up time is running. */
+    fun unlocked(state: LockdownState, now: Long): Boolean = pushupUnlocked(state, now)
 
     fun pushupUnlocked(state: LockdownState, now: Long): Boolean = now < state.unlockUntil
 
-    fun extended(state: LockdownState, now: Long): Boolean = now < state.extensionUntil
+    /** Extra time is saved up; it is spent only while a blocked app is open. */
+    fun hasExtraTime(state: LockdownState): Boolean = state.extensionBalanceMs > 0L
 
     const val EXTENSIONS_PER_DAY = 2
     const val EXTENSION_MINUTES = 30
@@ -59,7 +60,12 @@ object BlockEngine {
             unlocked(state, now) ||
             exhaustedToday(state).isNotEmpty()
 
-    fun decide(state: LockdownState, packageName: String, now: Long): BlockDecision? {
+    /** The block for this app right now, or null. Saved-up extra time lets the app through. */
+    fun decide(state: LockdownState, packageName: String, now: Long): BlockDecision? =
+        decideIgnoringExtraTime(state, packageName, now)?.takeUnless { hasExtraTime(state) }
+
+    /** The block this app would get without extra time; while it's non-null, extra time is being spent. */
+    fun decideIgnoringExtraTime(state: LockdownState, packageName: String, now: Long): BlockDecision? {
         if (unlocked(state, now)) return null
 
         val session = state.session

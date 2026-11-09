@@ -113,7 +113,7 @@ private fun PushupCard(state: LockdownState) {
     SectionCard {
         Text("Earn unlock time", style = MaterialTheme.typography.titleMedium)
         Text(
-            "5 push-ups = 1 minute of all apps. The time starts as soon as you finish.",
+            "${LockdownStore.PUSHUPS_PER_MINUTE} push-ups = 1 minute of all apps. The time starts as soon as you finish.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -140,7 +140,8 @@ private fun ExtraTimeCard(state: LockdownState, now: Long) {
     SectionCard {
         Text("Extra time", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Need an app for something important? Open everything for 30 minutes, twice a day.",
+            "Need an app for something important? Get 30 minutes, twice a day. " +
+                "It only counts down while you're in a blocked app.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -300,12 +301,12 @@ fun StatusHero(state: LockdownState, now: Long) {
             big = formatClock(state.unlockUntil - now),
             caption = "Blocking comes back when this hits zero",
         )
-        BlockEngine.extended(state, now) -> HeroCard(
+        BlockEngine.hasExtraTime(state) -> HeroCard(
             icon = Icons.Rounded.LockOpen,
             accent = LockdownColors.Unlock,
             label = "Extra time",
-            big = formatClock(state.extensionUntil - now),
-            caption = "All apps are open until this hits zero",
+            big = formatClock(state.extensionBalanceMs),
+            caption = "Only counts down while you use a blocked app",
         )
         usedUp.isNotEmpty() -> HeroCard(
             icon = Icons.Rounded.Lock,

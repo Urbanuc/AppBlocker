@@ -308,7 +308,7 @@ class SessionService : LifecycleService() {
                     }
                     else -> Unit
                 }
-                delay(200)
+                delay(if (LiveSession.state.value.phase == Phase.COUNTDOWN) 200 else 500)
             }
         }
     }

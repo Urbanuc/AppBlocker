@@ -127,7 +127,7 @@ fun ActiveSession(live: LiveState, categories: List<com.lockin.app.data.Category
     LaunchedEffect(canDim) {
         if (canDim) {
             while (true) {
-                delay(500)
+                delay(1000)
                 if (!dimmed && SystemClock.elapsedRealtime() - lastTouch >= DIM_AFTER_MS) dimmed = true
             }
         } else {
@@ -154,45 +154,49 @@ fun ActiveSession(live: LiveState, categories: List<com.lockin.app.data.Category
                 }
             },
     ) {
-        CameraPreview(enabled = !dimmed, modifier = Modifier.fillMaxSize())
+        // While dimmed nothing under the black overlay is composed: no preview, and no timer
+        // that changes every second and would keep the display redrawing.
+        if (!dimmed) {
+            CameraPreview(enabled = true, modifier = Modifier.fillMaxSize())
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(200.dp)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent))),
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(280.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))),
-        )
-
-        Column(
-            Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-        ) {
-            TopBar(live, categories)
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (countingDown) CountdownBlock(live.countdown) else TimerBlock(live, paused)
-            }
-            Controls(
-                countingDown = countingDown,
-                paused = paused,
-                onFlip = { SessionService.switchCamera(context) },
-                onMain = {
-                    when {
-                        countingDown -> SessionService.skipCountdown(context)
-                        paused -> SessionService.resume(context)
-                        else -> SessionService.pause(context)
-                    }
-                },
-                onStop = { if (countingDown) SessionService.stop(context) else confirmStop = true },
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(200.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent))),
             )
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(280.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))),
+            )
+
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                TopBar(live, categories)
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (countingDown) CountdownBlock(live.countdown) else TimerBlock(live, paused)
+                }
+                Controls(
+                    countingDown = countingDown,
+                    paused = paused,
+                    onFlip = { SessionService.switchCamera(context) },
+                    onMain = {
+                        when {
+                            countingDown -> SessionService.skipCountdown(context)
+                            paused -> SessionService.resume(context)
+                            else -> SessionService.pause(context)
+                        }
+                    },
+                    onStop = { if (countingDown) SessionService.stop(context) else confirmStop = true },
+                )
+            }
         }
 
         AnimatedVisibility(

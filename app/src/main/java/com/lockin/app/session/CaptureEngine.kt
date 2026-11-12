@@ -1,9 +1,13 @@
 package com.lockin.app.session
 
 import android.content.Context
+import android.hardware.camera2.CaptureRequest
 import android.util.Log
+import android.util.Range
 import android.util.Size
 import android.view.Surface
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -12,6 +16,7 @@ import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import java.util.concurrent.ExecutorService
@@ -36,6 +41,7 @@ class CaptureEngine(
     private var preview: Preview? = null
     private var analysis: ImageAnalysis? = null
     private var executor: ExecutorService? = null
+    private var resolution: ResolutionSelector? = null
 
     @Volatile
     private var stopped = false
@@ -59,17 +65,10 @@ class CaptureEngine(
                             ),
                         )
                         .build()
+                    this.resolution = resolution
 
                     val newPreview = Preview.Builder().setResolutionSelector(resolution).build()
-                    val newAnalysis = ImageAnalysis.Builder()
-                        .setResolutionSelector(resolution)
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .setTargetRotation(Surface.ROTATION_0) // the app is portrait-only
-                        .build()
-                    newAnalysis.setAnalyzer(exec) { image -> analyze(image) }
-
                     preview = newPreview
-                    analysis = newAnalysis
                     LiveSession.preview.value = newPreview
                     bind(front)
                 } catch (t: Throwable) {
@@ -91,10 +90,40 @@ class CaptureEngine(
     private fun bind(front: Boolean) {
         val cameraProvider = provider ?: return
         val usePreview = preview ?: return
-        val useAnalysis = analysis ?: return
         val selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         cameraProvider.unbindAll()
+        // Rebuilt for every bind: the lowest supported frame rate differs per lens.
+        analysis?.clearAnalyzer()
+        val useAnalysis = buildAnalysis(lowestFrameRate(cameraProvider, selector))
+        analysis = useAnalysis
         cameraProvider.bindToLifecycle(owner, selector, usePreview, useAnalysis)
+    }
+
+    /**
+     * One frame every 2 s is all we keep, so there is no reason to run the sensor and ISP at 30 fps:
+     * ask for the slowest range the lens supports (at least 8 fps), which cuts camera power a lot.
+     */
+    private fun lowestFrameRate(cameraProvider: ProcessCameraProvider, selector: CameraSelector): Range<Int>? = try {
+        cameraProvider.getCameraInfo(selector).supportedFrameRateRanges
+            .filter { it.upper >= 8 }
+            .minWithOrNull(compareBy({ it.upper }, { it.lower }))
+    } catch (t: Throwable) {
+        Log.w(TAG, "Could not read frame rates", t)
+        null
+    }
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun buildAnalysis(frameRate: Range<Int>?): ImageAnalysis {
+        val builder = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setTargetRotation(Surface.ROTATION_0) // the app is portrait-only
+        resolution?.let { builder.setResolutionSelector(it) }
+        if (frameRate != null) {
+            Camera2Interop.Extender(builder).setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, frameRate)
+        }
+        val useCase = builder.build()
+        executor?.let { exec -> useCase.setAnalyzer(exec) { image -> analyze(image) } }
+        return useCase
     }
 
     /** Releases the camera. Must run on the main thread. */

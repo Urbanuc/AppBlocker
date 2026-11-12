@@ -34,21 +34,15 @@ class BlockerAccessibilityService : AccessibilityService() {
         var instance: BlockerAccessibilityService? = null
             private set
 
-        private val SETTINGS_PACKAGES = setOf(
-            "com.android.settings",
-            "com.samsung.android.lool", // Samsung Device care (battery, "sleeping apps")
-        )
-
-        /** Samsung's accessibility settings live in their own app; blocked as a whole in strict mode. */
-        private val ACCESSIBILITY_PACKAGES = setOf("com.samsung.accessibility")
-
         private val INSTALLER_PACKAGES = setOf(
             "com.google.android.packageinstaller",
             "com.android.packageinstaller",
             "com.samsung.android.packageinstaller",
         )
 
-        private val PROTECTED_PACKAGES = SETTINGS_PACKAGES + ACCESSIBILITY_PACKAGES + INSTALLER_PACKAGES
+        // Settings pages are no longer guarded (it locked people out of too much of Settings);
+        // only the "uninstall Lockdown" dialog is, while a block runs.
+        private val PROTECTED_PACKAGES = INSTALLER_PACKAGES
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -272,19 +266,15 @@ class BlockerAccessibilityService : AccessibilityService() {
     private fun guardSettings(pkg: String, state: LockdownState, now: Long) {
         if (!BlockEngine.strictActive(state, now)) return
         if (now < state.settingsGraceUntil) return
-        val hit = when (pkg) {
-            in ACCESSIBILITY_PACKAGES -> true
-            // Only the uninstall dialog: installing an update of Lockdown must keep working.
-            in INSTALLER_PACKAGES -> windowMentionsLockdown(exact = false) && isUninstallWindow()
-            else -> foregroundClass?.contains("ccessibility") == true || windowMentionsLockdown(exact = true)
-        }
+        // Only the uninstall dialog: installing an update of Lockdown must keep working.
+        val hit = pkg in INSTALLER_PACKAGES && windowMentionsLockdown(exact = false) && isUninstallWindow()
         if (!hit) return
         performGlobalAction(GLOBAL_ACTION_HOME)
         val decision = BlockDecision(
             kind = BlockKind.PROTECTED,
             packageName = pkg,
             until = BlockEngine.strictUntil(state, now),
-            detail = "Accessibility, Lockdown's App info and uninstalling are locked while a block is running.",
+            detail = "Uninstalling Lockdown is locked while a block is running.",
         )
         handler.postDelayed({ showBlock(decision) }, 350L)
     }

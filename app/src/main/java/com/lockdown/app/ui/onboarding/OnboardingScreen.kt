@@ -172,7 +172,7 @@ fun OnboardingScreen(firstRun: Boolean, onDone: () -> Unit) {
         Step(
             icon = Icons.Rounded.AdminPanelSettings,
             title = "Device admin",
-            why = "Android won't uninstall Lockdown until this is switched off first, and that page is locked during a block.",
+            why = "Optional. Android won't uninstall Lockdown until this is switched off first.",
             where = "Tap Activate on the next screen.",
             granted = status.deviceAdmin,
             onGrant = { openSettings(Perms.deviceAdminIntents(context), !status.deviceAdmin) },

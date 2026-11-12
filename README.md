@@ -27,8 +27,8 @@ Every push to GitHub builds a debug APK with GitHub Actions and publishes it as 
 
 - **Core blocking** – an AccessibilityService covers blocked apps with a full-screen block screen (time left +
   "Do push-ups to unlock"). A foreground service keeps it running; everything is saved, so it survives reboots.
-- **Strict mode** – a running timer can't be cancelled in the app. While a block is active, Accessibility
-  settings, Lockdown's App info, uninstall dialogs and the device admin page are blocked too.
+- **Strict mode** – a running timer can't be cancelled in the app. While a block is active, the
+  "uninstall Lockdown" dialog is blocked. Settings stay fully usable.
 - **App time limits** – e.g. Instagram 30 min/day; when it's used up the app is blocked until midnight.
   Lower limits apply right away, higher limits or removing one only start tomorrow.
 - **Study sessions (Pomodoro)** – block lists like "School" and "Total", study/break length and rounds,

@@ -32,7 +32,7 @@ object BlockEngine {
     /** Extra time is saved up; it is spent only while a blocked app is open. */
     fun hasExtraTime(state: LockdownState): Boolean = state.extensionBalanceMs > 0L
 
-    const val EXTENSIONS_PER_DAY = 2
+    const val EXTENSIONS_PER_DAY = 1
     const val EXTENSION_MINUTES = 30
 
     fun extensionsLeft(state: LockdownState, today: String = Day.today()): Int =

@@ -189,7 +189,7 @@ object LockdownStore {
         }
     }
 
-    const val PUSHUPS_PER_MINUTE = 2
+    const val PUSHUPS_PER_MINUTE = 5
 
     /**
      * Adds finished push-ups: every 5 (plus any leftover from last time) unlock all apps for one

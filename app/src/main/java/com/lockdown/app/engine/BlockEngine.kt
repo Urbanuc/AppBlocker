@@ -69,6 +69,8 @@ object BlockEngine {
         if (unlocked(state, now)) return null
 
         val session = state.session
+        // A study break opens everything, even apps whose daily limit is used up.
+        if (session != null && session.phaseAt(now).kind == PhaseKind.BREAK) return null
         if (session != null && packageName in session.packages) {
             val phase = session.phaseAt(now)
             if (phase.kind == PhaseKind.STUDY) {

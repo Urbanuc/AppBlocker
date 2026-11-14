@@ -215,7 +215,7 @@ private fun SessionSetup(state: LockdownState) {
         item {
             Text("Study session", style = MaterialTheme.typography.headlineMedium)
             Text(
-                "Apps on the list are blocked while you study and open during breaks.",
+                "Apps on the list are blocked while you study. During breaks every app is open, even ones over their limit.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

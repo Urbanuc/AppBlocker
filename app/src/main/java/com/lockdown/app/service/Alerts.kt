@@ -1,6 +1,7 @@
 package com.lockdown.app.service
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.VibrationAttributes
@@ -28,10 +29,17 @@ object Alerts {
                 vibrator.vibrate(effect)
             }
         }
-        // Notification sound: respects silent mode, so it won't ring out loud in class.
+        // Played as an alarm: it sounds even on silent and comes through earbuds (alarm volume).
         runCatching {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            RingtoneManager.getRingtone(context, uri)?.play()
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            RingtoneManager.getRingtone(context, uri)?.apply {
+                audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                play()
+            }
         }
     }
 }

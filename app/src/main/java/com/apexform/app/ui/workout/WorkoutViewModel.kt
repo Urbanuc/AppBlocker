@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.apexform.app.container
 import com.apexform.app.data.Exercise
+import com.apexform.app.data.Plan
+import com.apexform.app.data.warmUpItems
 import com.apexform.app.data.Session
 import com.apexform.app.data.SetLog
 import com.apexform.app.data.SettingsStore
@@ -59,6 +61,8 @@ data class WorkoutUi(
     val summary: SummaryUi? = null,
     val useLb: Boolean = false,
     val askNotifications: Boolean = false,
+    /** Warm-up checklist of the plan this workout belongs to. */
+    val warmUp: List<String> = emptyList(),
 ) {
     val step: StepUi? get() = steps.getOrNull(viewIdx)
     val editingPast: Boolean get() = viewIdx < nextIdx
@@ -89,11 +93,11 @@ class WorkoutViewModel(
         val gone: Boolean = false,
     )
 
-    private data class Data(val session: Session?, val exercises: List<Exercise>, val logs: List<SetLog>)
+    private data class Data(val session: Session?, val exercises: List<Exercise>, val logs: List<SetLog>, val plans: List<Plan>)
 
     private val local = MutableStateFlow(Local())
 
-    private val data = combine(repo.observeSession(sessionId), repo.exercises, repo.observeLogs(sessionId), ::Data)
+    private val data = combine(repo.observeSession(sessionId), repo.exercises, repo.observeLogs(sessionId), repo.plans, ::Data)
 
     val ui: StateFlow<WorkoutUi> = combine(data, RestTimer.state, local, settings.state) { d, timer, l, s ->
         val session = d.session
@@ -131,6 +135,8 @@ class WorkoutViewModel(
             },
             useLb = s.useLb,
             askNotifications = !s.askedNotifications,
+            warmUp = d.plans.firstOrNull { it.id == session.planId }
+                ?.warmUpItems(steps.firstOrNull()?.exercise?.name).orEmpty(),
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, WorkoutUi())
 

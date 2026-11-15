@@ -54,6 +54,7 @@ class WorkoutFlowTest {
     fun setUp() {
         shadowOf(ApplicationProvider.getApplicationContext<Application>())
             .grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        TestPlans.installLukasPlan()
         scope.launch { RestTimer.state.collect { it?.let(started::add) } }
         scope.launch { RestTimer.finished.collect(finished::add) }
     }
@@ -133,7 +134,7 @@ class WorkoutFlowTest {
 
         // Every tab renders.
         rule.onNodeWithText("Plan").performClick()
-        waitFor("Reset to default plan")
+        waitFor("Reset to original")
         rule.onNodeWithText("Progress").performClick()
         waitFor("workout streak")
         waitFor("Volume per week")

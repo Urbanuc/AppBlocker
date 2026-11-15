@@ -6,16 +6,24 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [WorkoutDay::class, Exercise::class, Session::class, SetLog::class],
-    version = 1,
-    exportSchema = false,
+    entities = [Plan::class, WorkoutDay::class, Exercise::class, CustomExercise::class, Session::class, SetLog::class],
+    version = 2,
+    exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun planDao(): PlanDao
     abstract fun sessionDao(): SessionDao
 
     companion object {
-        fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "apexform.db").build()
+        const val NAME = "apexform.db"
+
+        /**
+         * Upgrades always go through an explicit migration. There is deliberately no
+         * destructive fallback: a missing migration must fail loudly, never wipe workouts.
+         */
+        fun create(context: Context, name: String = NAME): AppDatabase =
+            Room.databaseBuilder(context, AppDatabase::class.java, name)
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

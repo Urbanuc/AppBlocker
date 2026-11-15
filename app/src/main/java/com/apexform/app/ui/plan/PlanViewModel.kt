@@ -6,6 +6,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.apexform.app.container
 import com.apexform.app.data.Exercise
+import com.apexform.app.data.ExerciseSpec
+import com.apexform.app.data.Plan
 import com.apexform.app.data.SettingsStore
 import com.apexform.app.data.WorkoutDay
 import com.apexform.app.data.WorkoutRepository
@@ -18,16 +20,22 @@ import kotlinx.coroutines.launch
 
 data class DayPlan(val day: WorkoutDay, val exercises: List<Exercise>)
 
-data class PlanUi(val loading: Boolean = true, val days: List<DayPlan> = emptyList(), val useLb: Boolean = false)
+data class PlanUi(
+    val loading: Boolean = true,
+    val plan: Plan? = null,
+    val days: List<DayPlan> = emptyList(),
+    val useLb: Boolean = false,
+)
 
 class PlanViewModel(
     private val repo: WorkoutRepository,
     private val settings: SettingsStore,
 ) : ViewModel() {
 
-    val ui: StateFlow<PlanUi> = combine(repo.days, repo.exercises, settings.state) { days, exercises, s ->
+    val ui: StateFlow<PlanUi> = combine(repo.activePlan, repo.activeDays, repo.exercises, settings.state) { plan, days, exercises, s ->
         PlanUi(
             loading = false,
+            plan = plan,
             days = days.map { d -> DayPlan(d, exercises.filter { it.dayId == d.id }.sortedBy { it.sortOrder }) },
             useLb = s.useLb,
         )
@@ -43,7 +51,8 @@ class PlanViewModel(
     }
 
     fun addExercise(dayId: Long, onAdded: (Long) -> Unit) {
-        viewModelScope.launch { onAdded(repo.addExercise(dayId, settings.state.value.defaultRestSec)) }
+        val spec = ExerciseSpec(name = "New exercise", targets = listOf(10, 10, 10), restSec = settings.state.value.defaultRestSec)
+        viewModelScope.launch { onAdded(repo.addExercise(dayId, spec)) }
     }
 
     fun renameDay(day: WorkoutDay, name: String) {
@@ -66,8 +75,10 @@ class PlanViewModel(
         }
     }
 
+    /** Restores a template-based plan (e.g. Luka's Plan) to exactly its original. */
     fun resetPlan() {
-        viewModelScope.launch { repo.resetPlan() }
+        val plan = ui.value.plan ?: return
+        viewModelScope.launch { repo.resetPlanToTemplate(plan.id) }
     }
 
     companion object {

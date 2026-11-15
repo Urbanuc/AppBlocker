@@ -55,6 +55,8 @@ kotlin {
 
 ksp {
     arg("room.generateKotlin", "true")
+    // Schema of every database version, used by the migration test.
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {

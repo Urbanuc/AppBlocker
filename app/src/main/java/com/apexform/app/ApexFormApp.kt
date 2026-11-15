@@ -41,7 +41,12 @@ class ApexFormApp : Application() {
         container = AppContainer(this)
         Notifications.createChannels(this)
         RestTimer.init(this, container.settings)
-        container.appScope.launch { container.repo.ensureSeeded() }
+        // An install that already has a plan (i.e. one upgraded from version 1) is not a new user.
+        container.appScope.launch {
+            if (!container.settings.state.value.onboarded && container.repo.getPlans().isNotEmpty()) {
+                container.settings.update { it.copy(onboarded = true) }
+            }
+        }
         ReminderScheduler.schedule(this)
     }
 }

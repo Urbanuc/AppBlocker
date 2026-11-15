@@ -51,7 +51,7 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 val repo = app.container.repo
                 val today = LocalDate.now()
-                val day = repo.getDays().firstOrNull { today.dayOfWeek.value in it.weekdayList() }
+                val day = repo.getActiveDays().firstOrNull { today.dayOfWeek.value in it.weekdayList() }
                 val doneToday = repo.getFinishedSessions().any { Stats.dateOf(it.startedAt) == today }
                 if (day != null && !doneToday) Notifications.showReminder(context, day.name)
             } finally {

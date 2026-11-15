@@ -5,7 +5,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.apexform.app.container
-import com.apexform.app.data.DefaultPlan
+import com.apexform.app.data.Plan
+import com.apexform.app.data.restLabel
 import com.apexform.app.data.Exercise
 import com.apexform.app.data.Session
 import com.apexform.app.data.SettingsStore
@@ -26,6 +27,8 @@ import java.time.LocalDate
 data class TodayUi(
     val loading: Boolean = true,
     val date: LocalDate = LocalDate.now(),
+    /** The active plan; null when there is none (yet). */
+    val plan: Plan? = null,
     /** The workout shown: today's planned one, or one picked on a rest day. */
     val day: WorkoutDay? = null,
     val scheduledToday: Boolean = false,
@@ -46,23 +49,26 @@ class TodayViewModel(
 
     private val local = MutableStateFlow(Local())
 
-    private val plan = combine(repo.days, repo.exercises) { days, exercises -> days to exercises }
+    private data class PlanData(val plan: Plan?, val days: List<WorkoutDay>, val exercises: List<Exercise>)
+
+    private val plan = combine(repo.activePlan, repo.activeDays, repo.exercises, ::PlanData)
     private val sessions = combine(repo.activeSession, repo.finishedSessions) { active, done -> active to done }
 
-    val ui: StateFlow<TodayUi> = combine(plan, sessions, local, settings.state) { (days, exercises), (active, done), l, s ->
+    val ui: StateFlow<TodayUi> = combine(plan, sessions, local, settings.state) { (activePlan, days, exercises), (active, done), l, s ->
         val weekday = l.date.dayOfWeek.value
         val scheduled = days.firstOrNull { weekday in it.weekdayList() }
         val day = days.firstOrNull { it.id == l.pickedDayId } ?: scheduled
         TodayUi(
             loading = false,
             date = l.date,
+            plan = activePlan,
             day = day,
             scheduledToday = day != null && day.id == scheduled?.id,
             exercises = exercises.filter { day != null && it.dayId == day.id && it.inMode(day.swapMode) },
             allDays = days,
             active = active,
             doneToday = done.firstOrNull { Stats.dateOf(it.startedAt) == l.date },
-            restLabel = DefaultPlan.restLabel(weekday),
+            restLabel = activePlan?.restLabel(weekday) ?: "Rest",
             useLb = s.useLb,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())

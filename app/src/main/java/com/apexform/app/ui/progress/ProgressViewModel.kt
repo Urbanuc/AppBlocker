@@ -43,7 +43,7 @@ class ProgressViewModel(repo: WorkoutRepository) : ViewModel() {
 
     private val picked = MutableStateFlow<String?>(null)
 
-    val ui: StateFlow<ProgressUi> = combine(repo.finishedSessions, repo.allLogs, repo.days, picked) { sessions, allLogs, days, pick ->
+    val ui: StateFlow<ProgressUi> = combine(repo.finishedSessions, repo.allLogs, repo.activeDays, picked) { sessions, allLogs, days, pick ->
         val finishedIds = sessions.map { it.id }.toSet()
         val logs = allLogs.filter { it.sessionId in finishedIds }
         val today = LocalDate.now()

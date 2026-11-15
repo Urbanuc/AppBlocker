@@ -67,7 +67,7 @@ fun PlanScreen(
         Modifier.fillMaxSize().padding(horizontal = 20.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenHeader(title = "Plan", subtitle = "Tap an exercise to edit it")
+        ScreenHeader(title = ui.plan?.name ?: "Plan", subtitle = "Tap an exercise to edit it")
 
         ui.days.forEach { plan ->
             DayHeader(plan.day, onRename = { renaming = plan.day }, onToggleWeekday = { vm.toggleWeekday(plan.day, it) })
@@ -92,9 +92,9 @@ fun PlanScreen(
             Gap(8.dp)
         }
 
-        if (!ui.loading) {
+        if (ui.plan?.templateKey != null) {
             BigButton(
-                "Reset to default plan",
+                "Reset to original",
                 onClick = { confirmReset = true },
                 modifier = Modifier.fillMaxWidth(),
                 primary = false,
@@ -110,7 +110,7 @@ fun PlanScreen(
             onDismissRequest = { confirmReset = false },
             containerColor = ApexColors.Card,
             title = { Text("Reset plan?") },
-            text = { Text("All exercises, targets and rest times go back to the default plan. Your workout history is kept.") },
+            text = { Text("All exercises, targets, rest times and the schedule go back to the original plan. Your workout history is kept.") },
             confirmButton = {
                 TextButton(onClick = { confirmReset = false; vm.resetPlan() }) {
                     Text("Reset", color = ApexColors.Danger)

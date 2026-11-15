@@ -3,48 +3,181 @@ package com.apexform.app.data
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 
-/** Single entry point to the local database for plan, sessions and logged sets. */
+/** Single entry point to the local database for plans, sessions and logged sets. */
 class WorkoutRepository(private val db: AppDatabase) {
     private val plan = db.planDao()
     private val sessions = db.sessionDao()
 
-    val days: Flow<List<WorkoutDay>> = plan.observeDays()
+    val plans: Flow<List<Plan>> = plan.observePlans()
+    val activePlan: Flow<Plan?> = plan.observeActivePlan()
+
+    /** Workout days of the active plan: what Today, reminders and the streak follow. */
+    val activeDays: Flow<List<WorkoutDay>> = plan.observeActiveDays()
+    val allDays: Flow<List<WorkoutDay>> = plan.observeAllDays()
     val exercises: Flow<List<Exercise>> = plan.observeExercises()
+    val customExercises: Flow<List<CustomExercise>> = plan.observeCustomExercises()
+
     val activeSession: Flow<Session?> = sessions.observeActive()
     val finishedSessions: Flow<List<Session>> = sessions.observeFinished()
     val allLogs: Flow<List<SetLog>> = sessions.observeAllLogs()
 
-    // ---- Plan ------------------------------------------------------------------------------
+    // ---- Plans -----------------------------------------------------------------------------
 
-    suspend fun ensureSeeded() = db.withTransaction {
-        if (plan.getDays().isEmpty()) DefaultPlan.insertInto(plan)
+    fun observePlan(id: Long) = plan.observePlan(id)
+    suspend fun getPlans() = plan.getPlans()
+    suspend fun getPlan(id: Long) = plan.getPlan(id)
+    suspend fun getActivePlan() = plan.getActivePlan()
+
+    /**
+     * Creates a plan from [spec]. The very first plan becomes active by itself; otherwise only
+     * when [active] is set. History is never touched.
+     */
+    suspend fun createPlan(spec: PlanSpec, active: Boolean = false, templateKey: String? = null): Long =
+        db.withTransaction {
+            val id = plan.insertPlan(
+                Plan(
+                    name = spec.name.trim().ifBlank { "My plan" },
+                    note = spec.note.trim(),
+                    templateKey = templateKey,
+                    warmUp = spec.warmUp.joinToString("\n"),
+                    restLabels = encodeRestLabels(spec.restLabels),
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+            insertDays(id, spec.days)
+            if (active || plan.getActivePlan() == null) plan.setActivePlan(id)
+            id
+        }
+
+    private suspend fun insertDays(planId: Long, days: List<DaySpec>) {
+        days.forEachIndexed { i, d ->
+            val dayId = plan.insertDay(
+                WorkoutDay(
+                    planId = planId,
+                    name = d.name,
+                    weekdays = d.weekdays.joinToString(","),
+                    swapLabels = d.swapLabels.joinToString("|"),
+                    sortOrder = i,
+                ),
+            )
+            plan.insertExercises(d.exercises.mapIndexed { j, e -> e.toExercise(dayId, j) })
+        }
     }
 
-    /** Replaces the whole plan with the default one. Workout history is kept. */
-    suspend fun resetPlan() = db.withTransaction {
-        plan.clearExercises()
-        plan.clearDays()
-        DefaultPlan.insertInto(plan)
+    /** The plan as plain values, e.g. to duplicate, export or share it. */
+    suspend fun planSpec(planId: Long): PlanSpec? {
+        val p = plan.getPlan(planId) ?: return null
+        return PlanSpec(
+            name = p.name,
+            note = p.note,
+            warmUp = p.warmUp.lines().map { it.trim() }.filter { it.isNotEmpty() },
+            restLabels = decodeRestLabels(p.restLabels),
+            days = plan.getDaysOfPlan(planId).map { d ->
+                DaySpec(
+                    name = d.name,
+                    weekdays = d.weekdayList(),
+                    swapLabels = d.swapOptions(),
+                    exercises = plan.getExercisesOfDay(d.id).map { it.toSpec() },
+                )
+            },
+        )
     }
 
-    suspend fun getDays() = plan.getDays()
+    suspend fun duplicatePlan(planId: Long): Long? {
+        val spec = planSpec(planId) ?: return null
+        return createPlan(spec.copy(name = "${spec.name} copy"))
+    }
+
+    suspend fun renamePlan(planId: Long, name: String, note: String? = null) {
+        val p = plan.getPlan(planId) ?: return
+        plan.updatePlan(p.copy(name = name.trim().ifBlank { p.name }, note = note?.trim() ?: p.note))
+    }
+
+    suspend fun setWarmUp(planId: Long, warmUp: String) {
+        val p = plan.getPlan(planId) ?: return
+        plan.updatePlan(p.copy(warmUp = warmUp.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")))
+    }
+
+    suspend fun setActivePlan(planId: Long) = plan.setActivePlan(planId)
+
+    /** Deletes a plan with its days and exercises. Workout history stays. */
+    suspend fun deletePlan(planId: Long) = db.withTransaction {
+        plan.deleteExercisesOfPlan(planId)
+        plan.deleteDaysOfPlan(planId)
+        plan.deletePlan(planId)
+        if (plan.getActivePlan() == null) plan.getPlans().firstOrNull()?.let { plan.setActivePlan(it.id) }
+    }
+
+    /**
+     * Puts a template-based plan back to exactly what the template defines (days, exercises,
+     * targets, rests, cues, schedule, warm-up). The plan keeps its name, and history is kept.
+     */
+    suspend fun resetPlanToTemplate(planId: Long): Boolean = db.withTransaction {
+        val p = plan.getPlan(planId) ?: return@withTransaction false
+        val template = PlanTemplates.byKey(p.templateKey) ?: return@withTransaction false
+        plan.deleteExercisesOfPlan(planId)
+        plan.deleteDaysOfPlan(planId)
+        insertDays(planId, template.spec.days)
+        plan.updatePlan(
+            p.copy(
+                warmUp = template.spec.warmUp.joinToString("\n"),
+                restLabels = encodeRestLabels(template.spec.restLabels),
+            ),
+        )
+        true
+    }
+
+    // ---- Days ------------------------------------------------------------------------------
+
+    fun observeDay(id: Long) = plan.observeDay(id)
+    suspend fun getActiveDays() = plan.getActiveDays()
+    suspend fun getAllDays() = plan.getAllDays()
+    suspend fun getDaysOfPlan(planId: Long) = plan.getDaysOfPlan(planId)
     suspend fun getDay(id: Long) = plan.getDay(id)
-    suspend fun getExercises() = plan.getExercises()
-    suspend fun getExercise(id: Long) = plan.getExercise(id)
     suspend fun updateDay(day: WorkoutDay) = plan.updateDay(day)
+
+    suspend fun addDay(planId: Long, name: String): Long {
+        val order = (plan.getDaysOfPlan(planId).maxOfOrNull { it.sortOrder } ?: -1) + 1
+        return plan.insertDay(WorkoutDay(planId = planId, name = name.trim().ifBlank { "Workout" }, weekdays = "", sortOrder = order))
+    }
+
+    suspend fun deleteDay(dayId: Long) = db.withTransaction {
+        plan.deleteExercisesOfDay(dayId)
+        plan.deleteDay(dayId)
+    }
+
+    /**
+     * Weekly schedule: puts [weekday] (ISO, Mon = 1) on [dayId], or makes it a rest day when
+     * [dayId] is null. A weekday belongs to at most one workout day of a plan.
+     */
+    suspend fun assignWeekday(planId: Long, weekday: Int, dayId: Long?) = db.withTransaction {
+        plan.getDaysOfPlan(planId).forEach { d ->
+            val current = d.weekdayList()
+            val updated = if (d.id == dayId) (current + weekday).distinct().sorted() else current - weekday
+            if (updated != current) plan.updateDay(d.copy(weekdays = updated.joinToString(",")))
+        }
+    }
+
+    suspend fun setRestLabel(planId: Long, weekday: Int, label: String) {
+        val p = plan.getPlan(planId) ?: return
+        val labels = decodeRestLabels(p.restLabels) + (weekday to label.trim())
+        plan.updatePlan(p.copy(restLabels = encodeRestLabels(labels)))
+    }
 
     suspend fun setSwapMode(dayId: Long, mode: Int) {
         plan.getDay(dayId)?.let { plan.updateDay(it.copy(swapMode = mode)) }
     }
 
-    suspend fun addExercise(dayId: Long, defaultRestSec: Int): Long {
-        val order = (plan.getExercises().filter { it.dayId == dayId }.maxOfOrNull { it.sortOrder } ?: -1) + 1
-        return plan.insertExercise(
-            Exercise(
-                dayId = dayId, name = "New exercise", targets = "10,10,10",
-                restSec = defaultRestSec, sortOrder = order,
-            ),
-        )
+    // ---- Exercises -------------------------------------------------------------------------
+
+    suspend fun getExercises() = plan.getExercises()
+    suspend fun getExercisesOfDay(dayId: Long) = plan.getExercisesOfDay(dayId)
+    suspend fun getExercise(id: Long) = plan.getExercise(id)
+
+    /** Appends an exercise to a day and returns its id. */
+    suspend fun addExercise(dayId: Long, spec: ExerciseSpec): Long {
+        val order = (plan.getExercisesOfDay(dayId).maxOfOrNull { it.sortOrder } ?: -1) + 1
+        return plan.insertExercise(spec.toExercise(dayId, order))
     }
 
     suspend fun updateExercise(exercise: Exercise) = plan.updateExercise(exercise)
@@ -73,6 +206,14 @@ class WorkoutRepository(private val db: AppDatabase) {
         plan.getExercise(exerciseId)?.let { plan.updateExercise(it.copy(note = note)) }
     }
 
+    // ---- Custom library --------------------------------------------------------------------
+
+    suspend fun getCustomExercises() = plan.getCustomExercises()
+
+    suspend fun addCustomExercise(exercise: CustomExercise): Long = plan.insertCustomExercise(exercise)
+
+    suspend fun deleteCustomExercise(exercise: CustomExercise) = plan.deleteCustomExercise(exercise)
+
     // ---- Sessions --------------------------------------------------------------------------
 
     fun observeSession(id: Long) = sessions.observeSession(id)
@@ -85,14 +226,21 @@ class WorkoutRepository(private val db: AppDatabase) {
 
     /** Starts a session for [day], or returns the one already in progress. */
     suspend fun startSession(day: WorkoutDay): Long = db.withTransaction {
-        sessions.getActive()?.id ?: sessions.insertSession(
-            Session(
-                dayId = day.id,
-                dayName = day.name,
-                startedAt = System.currentTimeMillis(),
-                swapMode = day.swapMode,
-            ),
-        )
+        sessions.getActive()?.id ?: run {
+            val p = plan.getPlan(day.planId)
+            sessions.insertSession(
+                Session(
+                    dayId = day.id,
+                    dayName = day.name,
+                    startedAt = System.currentTimeMillis(),
+                    swapMode = day.swapMode,
+                    // A plan without a warm-up list goes straight to the first set.
+                    warmupDone = p == null || p.warmUp.isBlank(),
+                    planId = p?.id,
+                    planName = p?.name.orEmpty(),
+                ),
+            )
+        }
     }
 
     suspend fun updateSession(session: Session) = sessions.updateSession(session)
@@ -109,6 +257,7 @@ class WorkoutRepository(private val db: AppDatabase) {
                 timed = exercise.timed,
                 perSide = exercise.perSide,
                 loggedAt = System.currentTimeMillis(),
+                weightKg = exercise.weightFor(setIndex),
             ),
         )
     }
@@ -118,7 +267,7 @@ class WorkoutRepository(private val db: AppDatabase) {
     suspend fun finishSession(sessionId: Long) = db.withTransaction {
         val s = sessions.getSession(sessionId) ?: return@withTransaction
         if (s.finishedAt == null) sessions.updateSession(s.copy(finishedAt = System.currentTimeMillis()))
-        // The sunny-day swap is a per-day decision: go back to the standard variant afterwards.
+        // A swap variant is a per-day decision: go back to the standard one afterwards.
         plan.getDay(s.dayId)?.let { if (it.swapMode != 0) plan.updateDay(it.copy(swapMode = 0)) }
     }
 
@@ -129,8 +278,10 @@ class WorkoutRepository(private val db: AppDatabase) {
     // ---- Backup ----------------------------------------------------------------------------
 
     suspend fun replaceAll(
+        planList: List<Plan>,
         days: List<WorkoutDay>,
         exercises: List<Exercise>,
+        custom: List<CustomExercise>,
         sessionList: List<Session>,
         logs: List<SetLog>,
     ) = db.withTransaction {
@@ -138,9 +289,14 @@ class WorkoutRepository(private val db: AppDatabase) {
         sessions.clearSessions()
         plan.clearExercises()
         plan.clearDays()
+        plan.clearPlans()
+        plan.clearCustomExercises()
+        planList.forEach { plan.insertPlan(it) }
         days.forEach { plan.insertDay(it) }
         plan.insertExercises(exercises)
+        plan.insertCustomExercises(custom)
         sessionList.forEach { sessions.insertSession(it) }
         sessions.insertLogs(logs)
+        if (plan.getActivePlan() == null) plan.getPlans().firstOrNull()?.let { plan.setActivePlan(it.id) }
     }
 }

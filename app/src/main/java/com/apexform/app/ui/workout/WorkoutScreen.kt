@@ -73,7 +73,6 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.apexform.app.data.DefaultPlan
 import com.apexform.app.data.formatWeight
 import com.apexform.app.domain.Stats
 import com.apexform.app.timer.TimerKind
@@ -214,8 +213,7 @@ private fun TopBar(
 
 @Composable
 private fun WarmUp(ui: WorkoutUi, onStart: () -> Unit) {
-    val first = ui.steps.firstOrNull()?.exercise?.name
-    val items = DefaultPlan.warmUp + "1 easy set of ${first ?: "the first exercise"}"
+    val items = ui.warmUp
     var checked by rememberSaveable { mutableStateOf(setOf<Int>()) }
     Column(Modifier.fillMaxSize()) {
         Column(

@@ -54,7 +54,7 @@ class ScreensSmokeTest {
     fun setUp() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         scope.launch { RestTimer.finished.collect(finished::add) }
-        runBlocking { repo.ensureSeeded() }
+        TestPlans.installLukasPlan()
     }
 
     @After
@@ -66,10 +66,10 @@ class ScreensSmokeTest {
     /** Makes [name] the workout planned for today, whatever weekday the test runs on. */
     private fun planForToday(name: String): WorkoutDay = runBlocking {
         val today = LocalDate.now().dayOfWeek.value
-        repo.getDays().forEach { day ->
+        repo.getActiveDays().forEach { day ->
             repo.updateDay(day.copy(weekdays = if (day.name == name) "$today" else ""))
         }
-        repo.getDays().first { it.name == name }
+        repo.getActiveDays().first { it.name == name }
     }
 
     private fun count(text: String, substring: Boolean = false): Int =
@@ -136,7 +136,7 @@ class ScreensSmokeTest {
     fun editor_settings_and_history() {
         // A finished workout from yesterday, so Progress has something to show.
         runBlocking {
-            val push = repo.getDays().first { it.name == "Push" }
+            val push = repo.getActiveDays().first { it.name == "Push" }
             val dips = repo.getExercises().first { it.name == "Dips" }
             val start = System.currentTimeMillis() - 24 * 3_600_000L
             val id = repo.startSession(push)
@@ -159,7 +159,7 @@ class ScreensSmokeTest {
         assertEquals("9,8,6,5,5", runBlocking { repo.getExercises().first { it.name == "Dips" }.targets })
 
         // Reset brings the default plan back.
-        rule.onNodeWithText("Reset to default plan").performScrollTo().performClick()
+        rule.onNodeWithText("Reset to original").performScrollTo().performClick()
         rule.onNodeWithText("Reset").performClick()
         waitFor("9/8/6/5")
 

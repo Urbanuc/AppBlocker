@@ -15,6 +15,8 @@ data class AppSettings(
     val reminderMinutes: Int = 17 * 60,
     val friendsEnabled: Boolean = false,
     val askedNotifications: Boolean = false,
+    /** False only on a fresh install that has not finished (or skipped) onboarding yet. */
+    val onboarded: Boolean = false,
 )
 
 /** Small synchronous settings store (SharedPreferences) so receivers can read it without suspending. */
@@ -32,6 +34,7 @@ class SettingsStore(context: Context) {
         reminderMinutes = prefs.getInt("reminderMinutes", 17 * 60),
         friendsEnabled = prefs.getBoolean("friendsEnabled", false),
         askedNotifications = prefs.getBoolean("askedNotifications", false),
+        onboarded = prefs.getBoolean("onboarded", false),
     )
 
     @Synchronized
@@ -46,6 +49,7 @@ class SettingsStore(context: Context) {
             .putInt("reminderMinutes", s.reminderMinutes)
             .putBoolean("friendsEnabled", s.friendsEnabled)
             .putBoolean("askedNotifications", s.askedNotifications)
+            .putBoolean("onboarded", s.onboarded)
             .apply()
         _state.value = s
     }

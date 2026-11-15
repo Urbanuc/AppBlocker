@@ -274,7 +274,7 @@ class FriendsRepository(private val context: Context, private val repo: WorkoutR
         val logs = repo.getAllLogs()
         val today = LocalDate.now()
         val week = Stats.weeks(sessions, logs, 1, today).first()
-        val training = repo.getDays().flatMap { it.weekdayList() }.toSet()
+        val training = repo.getActiveDays().flatMap { it.weekdayList() }.toSet()
         val recent = sessions.take(RECENT).map { mapOf("dayName" to it.dayName, "finishedAt" to (it.finishedAt ?: it.startedAt)) }
 
         db.collection("stats").document(me.uid).set(

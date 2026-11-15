@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Apex: a peak with a rep-bar across it -->
+    <path
+        android:fillColor="#2E7BFF"
+        android:pathData="M54,30 L76,74 L66,74 L54,50 L42,74 L32,74 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,62 h28 a3,3 0 0 1 0,6 h-28 a3,3 0 0 1 0,-6 Z" />
+</vector>

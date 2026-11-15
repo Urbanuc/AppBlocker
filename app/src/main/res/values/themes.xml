@@ -1,0 +1,12 @@
+<resources>
+    <color name="apex_background">#07080B</color>
+    <color name="apex_accent">#2E7BFF</color>
+
+    <style name="Theme.ApexForm" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/apex_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">@color/apex_accent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

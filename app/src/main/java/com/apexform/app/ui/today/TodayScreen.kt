@@ -119,6 +119,21 @@ fun TodayScreen(
                             modifier = Modifier.padding(start = 4.dp),
                         )
                     }
+                    val others = ui.allDays.filter { it.id != day.id }
+                    if (others.isNotEmpty() && active == null) {
+                        SectionLabel("Do another workout instead")
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            others.forEach { other ->
+                                BigButton(
+                                    other.name,
+                                    onClick = { vm.pickDay(other.id) },
+                                    modifier = Modifier.weight(1f),
+                                    primary = false,
+                                    height = 48.dp,
+                                )
+                            }
+                        }
+                    }
                     Gap(4.dp)
                 }
             }

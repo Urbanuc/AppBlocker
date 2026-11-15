@@ -1,0 +1,101 @@
+rules_version = '2';
+
+// Security rules for the optional Friends feature of Apex Form.
+// Publish them in the Firebase console: Firestore Database → Rules → paste → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMe(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // True when `owner` has accepted the caller as a friend.
+    function isFriendOf(owner) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(owner)/friends/$(request.auth.uid));
+    }
+
+    function blockedBy(owner) {
+      return exists(/databases/$(database)/documents/users/$(owner)/blocked/$(request.auth.uid));
+    }
+
+    function requestExists(from, to) {
+      return exists(/databases/$(database)/documents/requests/$(from + '_' + to));
+    }
+
+    // Profile: username and friend code only. Readable one by one (to show a name), never listable.
+    match /users/{uid} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['username', 'usernameLower', 'friendCode', 'createdAt']);
+      allow delete: if isMe(uid);
+
+      // A friendship is two documents (one per side). They can only be created while a pending
+      // request exists, by the person who received that request, so nothing is shared before
+      // the request was accepted.
+      match /friends/{friendUid} {
+        allow read: if isMe(uid);
+        allow create: if (isMe(uid) && requestExists(friendUid, uid))
+          || (isMe(friendUid) && requestExists(uid, friendUid));
+        // Only the owner may flip "share my exact reps with this friend".
+        allow update: if isMe(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['shareDetails']);
+        // Either side can end the friendship.
+        allow delete: if isMe(uid) || isMe(friendUid);
+      }
+
+      match /blocked/{otherUid} {
+        allow read, write: if isMe(uid);
+      }
+    }
+
+    // Lookup tables: username → uid and friend code → uid. Also keep both unique.
+    match /usernames/{name} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Pending friend requests, id = "<from>_<to>". Visible to the two people involved only.
+    match /requests/{requestId} {
+      allow get: if signedIn()
+        && (resource == null || request.auth.uid in [resource.data.from, resource.data.to]);
+      allow list: if signedIn()
+        && (request.auth.uid == resource.data.from || request.auth.uid == resource.data.to);
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && requestId == request.auth.uid + '_' + request.resource.data.to
+        && !blockedBy(request.resource.data.to);
+      allow delete: if signedIn() && request.auth.uid in [resource.data.from, resource.data.to];
+    }
+
+    // Shared numbers: username, sessions, total reps, streak, names of finished workouts.
+    match /stats/{uid} {
+      allow get: if isMe(uid) || isFriendOf(uid);
+      allow list: if false;
+      allow write: if isMe(uid);
+    }
+
+    // Exact reps of the last workout: only for friends the owner switched "share exact reps" on for.
+    match /details/{uid} {
+      allow get: if isMe(uid) || (signedIn()
+        && get(/databases/$(database)/documents/users/$(uid)/friends/$(request.auth.uid)).data.shareDetails == true);
+      allow list: if false;
+      allow write: if isMe(uid);
+    }
+  }
+}

@@ -61,7 +61,7 @@ class SuggestionEngineTest {
         val targets = listOf(9, 8, 6, 5)
         val now = logs(2, targets, listOf(9, 8, 7, 5))
         val before = logs(1, targets, targets)
-        val s = SuggestionEngine.forFinishedSession(listOf(ex), now, mapOf(1L to before)).single()
+        val s = SuggestionEngine.forFinishedSession(listOf(ex), now, mapOf("dips" to before)).single()
         assertEquals(SuggestionType.PROGRESS, s.type)
         assertEquals(listOf(10, 9, 7, 6), s.options[0].targets)
         assertEquals(listOf(11, 10, 8, 7), s.options[1].targets)
@@ -72,7 +72,7 @@ class SuggestionEngineTest {
         val ex = exercise("9,8,6,5")
         val targets = listOf(9, 8, 6, 5)
         val missed = logs(1, targets, listOf(9, 8, 5, 5))
-        assertTrue(SuggestionEngine.forFinishedSession(listOf(ex), logs(2, targets, targets), mapOf(1L to missed)).isEmpty())
+        assertTrue(SuggestionEngine.forFinishedSession(listOf(ex), logs(2, targets, targets), mapOf("dips" to missed)).isEmpty())
         assertTrue(SuggestionEngine.forFinishedSession(listOf(ex), logs(2, targets, targets), emptyMap()).isEmpty())
     }
 
@@ -81,15 +81,43 @@ class SuggestionEngineTest {
         // Targets were raised to 10/9/7/6; the two earlier sessions hit the old, lower targets.
         val ex = exercise("10,9,7,6")
         val old = listOf(9, 8, 6, 5)
-        val result = SuggestionEngine.forFinishedSession(listOf(ex), logs(2, old, old), mapOf(1L to logs(1, old, old)))
+        val result = SuggestionEngine.forFinishedSession(listOf(ex), logs(2, old, old), mapOf("dips" to logs(1, old, old)))
         assertTrue(result.isEmpty())
+    }
+
+    @Test
+    fun `history follows the exercise name across plans`() {
+        // Same exercise in another plan: a different id, a differently cased name.
+        val ex = Exercise(id = 77, dayId = 9, name = "DIPS ", targets = "9,8,6,5", restSec = 120)
+        val targets = listOf(9, 8, 6, 5)
+        val now = targets.mapIndexed { i, t ->
+            SetLog(sessionId = 2, exerciseId = 77, exerciseName = "DIPS ", setIndex = i, target = t, actual = t, loggedAt = 0)
+        }
+        val s = SuggestionEngine.forFinishedSession(listOf(ex), now, mapOf(SuggestionEngine.historyKey("Dips") to logs(1, targets, targets)))
+        assertEquals(SuggestionType.PROGRESS, s.single().type)
+        assertEquals("dips", SuggestionEngine.historyKey(" Dips"))
+    }
+
+    @Test
+    fun `test your max suggests 45 to 60 percent for reps and 60 to 75 percent for holds`() {
+        assertEquals(listOf(12, 11, 10, 9), SuggestionEngine.fromMax(20, 4, timed = false))
+        assertEquals(listOf(6, 5, 5), SuggestionEngine.fromMax(10, 3, timed = false))
+        assertEquals(listOf(12), SuggestionEngine.fromMax(20, 1, timed = false))
+        assertEquals(listOf(45, 41, 36), SuggestionEngine.fromMax(60, 3, timed = true))
+        // Never zero, and nothing for a missing max.
+        assertEquals(listOf(1, 1, 1), SuggestionEngine.fromMax(1, 3, timed = false))
+        assertTrue(SuggestionEngine.fromMax(0, 3, timed = false).isEmpty())
+        for (max in 2..100) {
+            SuggestionEngine.fromMax(max, 5, timed = false).forEach { assertTrue(it >= (max * 0.45).toInt() && it <= Math.ceil(max * 0.60).toInt()) }
+            SuggestionEngine.fromMax(max, 5, timed = true).forEach { assertTrue(it >= (max * 0.60).toInt() && it <= Math.ceil(max * 0.75).toInt()) }
+        }
     }
 
     @Test
     fun `timed holds progress in seconds`() {
         val ex = exercise("20,20", timed = true)
         val t = listOf(20, 20)
-        val s = SuggestionEngine.forFinishedSession(listOf(ex), logs(2, t, t), mapOf(1L to logs(1, t, t))).single()
+        val s = SuggestionEngine.forFinishedSession(listOf(ex), logs(2, t, t), mapOf("dips" to logs(1, t, t))).single()
         assertEquals(listOf(25, 25), s.options.first().targets)
     }
 }

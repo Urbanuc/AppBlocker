@@ -70,7 +70,7 @@ object Routes {
     const val DAY = "day/{dayId}"
     const val LIBRARY = "library/{dayId}"
     const val WORKOUT = "workout/{sessionId}"
-    const val EXERCISE = "exercise/{exerciseId}"
+    const val EXERCISE = "exercise/{exerciseId}?new={new}"
     const val SESSION = "session/{sessionId}"
 
     fun planDetail(planId: Long) = "plan/$planId"
@@ -78,7 +78,7 @@ object Routes {
     fun day(dayId: Long) = "day/$dayId"
     fun library(dayId: Long) = "library/$dayId"
     fun workout(sessionId: Long) = "workout/$sessionId"
-    fun exercise(exerciseId: Long) = "exercise/$exerciseId"
+    fun exercise(exerciseId: Long, new: Boolean = false) = "exercise/$exerciseId?new=$new"
     fun session(sessionId: Long) = "session/$sessionId"
 }
 
@@ -208,7 +208,7 @@ fun ApexApp(onboarding: OnboardingViewModel = viewModel(factory = OnboardingView
                 LibraryScreen(
                     onBack = { nav.popBackStack() },
                     // The new exercise opens in its editor; Back from there returns to the day.
-                    onAdded = { nav.navigate(Routes.exercise(it)) { popUpTo(Routes.LIBRARY) { inclusive = true } } },
+                    onAdded = { nav.navigate(Routes.exercise(it, new = true)) { popUpTo(Routes.LIBRARY) { inclusive = true } } },
                 )
             }
             composable(Routes.PROGRESS) {
@@ -231,7 +231,10 @@ fun ApexApp(onboarding: OnboardingViewModel = viewModel(factory = OnboardingView
             }
             composable(
                 Routes.EXERCISE,
-                arguments = listOf(navArgument("exerciseId") { type = NavType.LongType }),
+                arguments = listOf(
+                    navArgument("exerciseId") { type = NavType.LongType },
+                    navArgument("new") { type = NavType.BoolType; defaultValue = false },
+                ),
             ) {
                 ExerciseEditScreen(onBack = { nav.popBackStack() })
             }

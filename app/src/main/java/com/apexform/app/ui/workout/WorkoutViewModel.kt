@@ -295,12 +295,14 @@ class WorkoutViewModel(
         val session = repo.getSession(sessionId) ?: return
         val logs = repo.getLogs(sessionId)
         val exercises = repo.getExercises().filter { it.dayId == session.dayId }
-        // For each exercise: its sets in the most recent earlier session that contains it.
+        // For each exercise (by name, so across plans): its sets in the most recent earlier session with it.
+        val wanted = exercises.map { SuggestionEngine.historyKey(it.name) }.toSet()
         val earlier = repo.getFinishedSessions().filter { it.id != sessionId && it.startedAt < session.startedAt }
-        val previous = mutableMapOf<Long, List<SetLog>>()
+        val previous = mutableMapOf<String, List<SetLog>>()
         for (old in earlier) {
-            if (exercises.all { it.id in previous }) break
-            repo.getLogs(old.id).groupBy { it.exerciseId }.forEach { (id, list) -> previous.putIfAbsent(id, list) }
+            if (previous.keys.containsAll(wanted)) break
+            repo.getLogs(old.id).groupBy { SuggestionEngine.historyKey(it.exerciseName) }
+                .forEach { (name, list) -> previous.putIfAbsent(name, list) }
         }
         val suggestions = SuggestionEngine.forFinishedSession(exercises, logs, previous)
         local.update { it.copy(summarySuggestions = suggestions, lowerSuggestion = null) }

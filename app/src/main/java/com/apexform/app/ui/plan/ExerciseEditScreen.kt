@@ -1,5 +1,6 @@
 package com.apexform.app.ui.plan
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,6 +96,8 @@ fun ExerciseEditScreen(
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 4.dp),
             )
+
+            MaxHelper(d, vm)
 
             SectionLabel("Sets – target $unit for each")
             d.targets.forEachIndexed { i, target ->
@@ -232,6 +235,50 @@ fun ExerciseEditScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/** "Test your max": type a tested maximum, get starting targets, accept or keep editing. */
+@Composable
+private fun MaxHelper(d: ExerciseDraft, vm: ExerciseEditViewModel) {
+    if (!d.maxOpen) {
+        BigButton("Test your max", onClick = { vm.setMaxOpen(true) }, modifier = Modifier.fillMaxWidth(), primary = false, height = 48.dp)
+        return
+    }
+    val unit = if (d.timed) "s" else "reps"
+    ApexCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, ApexColors.AccentDim), padding = 16.dp) {
+        Text("Test your max", color = ApexColors.Accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Gap(4.dp)
+        Text(
+            if (d.timed) {
+                "Hold as long as you can with good form, once, well rested. Sets then start at 60–75 % of that."
+            } else {
+                "Do as many clean reps as you can in one set, well rested. Sets then start at 45–60 % of that."
+            },
+            color = ApexColors.TextDim,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+        )
+        Gap(10.dp)
+        OutlinedTextField(
+            value = d.maxText,
+            onValueChange = vm::setMaxText,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (d.timed) "Longest hold (seconds)" else "Max reps in one set") },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        val suggestion = d.maxSuggestion
+        if (suggestion.isNotEmpty()) {
+            Gap(10.dp)
+            Text("Suggested start: ${suggestion.joinToString(" / ")} $unit", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        }
+        Gap(10.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton("Use these", onClick = vm::applyMax, enabled = suggestion.isNotEmpty(), modifier = Modifier.weight(1f), height = 48.dp)
+            BigButton("Not now", onClick = { vm.setMaxOpen(false) }, primary = false, modifier = Modifier.weight(1f), height = 48.dp)
+        }
     }
 }
 

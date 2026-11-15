@@ -14,6 +14,7 @@ import com.apexform.app.data.encodeSetWeights
 import com.apexform.app.data.formatNumber
 import com.apexform.app.data.hasSetWeights
 import com.apexform.app.data.type
+import com.apexform.app.domain.SuggestionEngine
 import com.apexform.app.data.SettingsStore
 import com.apexform.app.data.WorkoutRepository
 import com.apexform.app.data.swapOptions
@@ -44,8 +45,15 @@ data class ExerciseDraft(
     val note: String = "",
     val swapOptions: List<String> = emptyList(),
     val useLb: Boolean = false,
+    /** "Test your max" helper: open or not, and the max the user typed. */
+    val maxOpen: Boolean = false,
+    val maxText: String = "",
 ) {
     val timed: Boolean get() = type == ExerciseType.TIMED
+
+    /** Starting targets the helper proposes for the typed max, or empty while there is none. */
+    val maxSuggestion: List<Int>
+        get() = SuggestionEngine.fromMax(maxText.toIntOrNull() ?: 0, targets.size, timed)
 }
 
 class ExerciseEditViewModel(
@@ -55,6 +63,9 @@ class ExerciseEditViewModel(
 ) : ViewModel() {
 
     private val exerciseId: Long = checkNotNull(savedState["exerciseId"])
+
+    /** True right after the exercise was added: the "Test your max" helper is offered open. */
+    private val isNew: Boolean = savedState["new"] ?: false
     private var original: Exercise? = null
     private val useLb = settings.state.value.useLb
 
@@ -84,6 +95,7 @@ class ExerciseEditViewModel(
                 note = ex.note,
                 swapOptions = repo.getDay(ex.dayId)?.swapOptions().orEmpty(),
                 useLb = useLb,
+                maxOpen = isNew,
             )
         }
     }
@@ -98,6 +110,16 @@ class ExerciseEditViewModel(
     fun edit(transform: (ExerciseDraft) -> ExerciseDraft) = _draft.update(transform)
 
     fun setType(type: ExerciseType) = edit { it.copy(type = type) }
+
+    fun setMaxOpen(open: Boolean) = edit { it.copy(maxOpen = open) }
+
+    fun setMaxText(text: String) = edit { it.copy(maxText = text.filter(Char::isDigit).take(3)) }
+
+    /** Takes the helper's proposal as targets. They come from a real test, so they are no estimate. */
+    fun applyMax() = edit { d ->
+        val suggestion = d.maxSuggestion
+        if (suggestion.isEmpty()) d else d.copy(targets = suggestion, estimated = false, maxOpen = false)
+    }
 
     fun setWeightOfSet(index: Int, text: String) = edit { d ->
         d.copy(setWeightTexts = d.setWeightTexts.mapIndexed { i, t -> if (i == index) cleanNumber(text) else t })

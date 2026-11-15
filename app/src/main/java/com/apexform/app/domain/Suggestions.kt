@@ -26,6 +26,25 @@ object SuggestionEngine {
 
     private val calibration = listOf(1.0, 0.80, 0.70, 0.65)
 
+    /**
+     * History follows the exercise, not the plan: the same exercise in another plan, in a
+     * duplicated plan or after "Reset to original" is still the same exercise.
+     */
+    fun historyKey(exerciseName: String): String = exerciseName.trim().lowercase()
+
+    /**
+     * Starting targets from a tested maximum: about 60 % of the max for the first set of a rep
+     * exercise, easing to about 45 % for the last; 75 % down to 60 % for a timed hold.
+     */
+    fun fromMax(max: Int, setCount: Int, timed: Boolean): List<Int> {
+        if (max <= 0 || setCount <= 0) return emptyList()
+        val (first, last) = if (timed) 0.75 to 0.60 else 0.60 to 0.45
+        return List(setCount) { i ->
+            val share = if (setCount == 1) first else first - (first - last) * i / (setCount - 1)
+            max(1, (max * share).roundToInt())
+        }
+    }
+
     /** Set 1 = what was done (with ~2 reps left), set 2 ≈ 80 %, set 3 ≈ 70 %, set 4+ ≈ 65 %. */
     fun recalibrated(setCount: Int, firstSetReps: Int): List<Int> =
         List(setCount) { i -> max(1, (firstSetReps * calibration.getOrElse(i) { 0.65 }).roundToInt()) }
@@ -52,12 +71,13 @@ object SuggestionEngine {
      * Suggestions shown in the summary of a finished session.
      *
      * @param sessionLogs sets logged in the session that just ended
-     * @param previousLogs for each exercise id, the sets of the most recent earlier session containing it
+     * @param previousLogs for each exercise ([historyKey] of its name), the sets of the most recent
+     *   earlier session containing it, in whatever plan that was
      */
     fun forFinishedSession(
         exercises: List<Exercise>,
         sessionLogs: List<SetLog>,
-        previousLogs: Map<Long, List<SetLog>>,
+        previousLogs: Map<String, List<SetLog>>,
     ): List<Suggestion> {
         val byExercise = sessionLogs.groupBy { it.exerciseId }
         return exercises.mapNotNull { ex ->
@@ -81,7 +101,7 @@ object SuggestionEngine {
                 }
 
                 first != null -> lowerAfterFirstSet(ex, first.target, first.actual)
-                    ?: progression(ex, current, logs, previousLogs[ex.id].orEmpty())
+                    ?: progression(ex, current, logs, previousLogs[historyKey(ex.name)].orEmpty())
 
                 else -> null
             }

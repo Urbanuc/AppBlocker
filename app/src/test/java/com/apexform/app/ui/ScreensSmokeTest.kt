@@ -148,6 +148,8 @@ class ScreensSmokeTest {
 
         // Plan → edit Dips: add a fifth set and save.
         rule.onNodeWithText("Plan").performClick()
+        waitFor("Luka's Plan")
+        rule.onNodeWithText("Luka's Plan").performClick()
         waitFor("Dips")
         rule.onNodeWithText("Dips").performScrollTo().performClick()
         waitFor("Edit exercise")
@@ -158,12 +160,15 @@ class ScreensSmokeTest {
         waitFor("9/8/6/5/5")
         assertEquals("9,8,6,5,5", runBlocking { repo.getExercises().first { it.name == "Dips" }.targets })
 
+
         // Reset brings the default plan back.
         rule.onNodeWithText("Reset to original").performScrollTo().performClick()
         rule.onNodeWithText("Reset").performClick()
         waitFor("9/8/6/5")
 
         // Settings: default rest goes up in 15 s steps.
+        rule.onNodeWithContentDescription("Back").performScrollTo().performClick()
+        waitFor("New plan")
         rule.onNodeWithText("Today").performClick()
         rule.onNodeWithContentDescription("Settings").performClick()
         waitFor("Default rest")

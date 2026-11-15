@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -49,13 +50,13 @@ import com.apexform.app.ui.components.ApexCard
 import com.apexform.app.ui.components.BigButton
 import com.apexform.app.ui.components.Gap
 import com.apexform.app.ui.components.Pill
-import com.apexform.app.ui.components.ScreenHeader
 import com.apexform.app.ui.theme.ApexColors
 
 private val weekdayLetters = listOf("M", "T", "W", "T", "F", "S", "S")
 
 @Composable
 fun PlanScreen(
+    onBack: () -> Unit,
     onEditExercise: (Long) -> Unit,
     vm: PlanViewModel = viewModel(factory = PlanViewModel.Factory),
 ) {
@@ -67,7 +68,21 @@ fun PlanScreen(
         Modifier.fillMaxSize().padding(horizontal = 20.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenHeader(title = ui.plan?.name ?: "Plan", subtitle = "Tap an exercise to edit it")
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = ApexColors.TextDim)
+            }
+            Text("Plans", color = ApexColors.TextDim, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (ui.plan?.active == true) {
+                Pill("ACTIVE", highlighted = true)
+            } else if (ui.plan != null) {
+                BigButton("Set active", onClick = vm::setActive, primary = false, height = 40.dp)
+            }
+        }
+        Text(ui.plan?.name.orEmpty(), fontSize = 32.sp, fontWeight = FontWeight.Black)
+        if (!ui.plan?.note.isNullOrBlank()) {
+            Text(ui.plan?.note.orEmpty(), color = ApexColors.TextDim, fontSize = 14.sp)
+        }
 
         ui.days.forEach { plan ->
             DayHeader(plan.day, onRename = { renaming = plan.day }, onToggleWeekday = { vm.toggleWeekday(plan.day, it) })

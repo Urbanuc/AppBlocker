@@ -47,6 +47,7 @@ import java.util.Locale
 @Composable
 fun TodayScreen(
     onOpenWorkout: (Long) -> Unit,
+    onOpenPlans: () -> Unit,
     onOpenSettings: () -> Unit,
     vm: TodayViewModel = viewModel(factory = TodayViewModel.Factory),
 ) {
@@ -60,8 +61,13 @@ fun TodayScreen(
     val active = ui.active
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         ScreenHeader(
-            title = day?.name ?: ui.restLabel.substringBefore(" /"),
-            subtitle = ui.date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())),
+            title = when {
+                day != null -> day.name
+                ui.plan == null || ui.allDays.isEmpty() -> "Today"
+                else -> ui.restLabel.substringBefore(" /")
+            },
+            subtitle = ui.date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())) +
+                (ui.plan?.let { " · ${it.name}" } ?: ""),
             action = {
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = ApexColors.TextDim)
@@ -90,6 +96,8 @@ fun TodayScreen(
 
             when {
                 ui.loading -> Unit
+                ui.plan == null -> NoPlanCard(onOpenPlans)
+                ui.allDays.isEmpty() -> EmptyPlanCard(ui.plan!!.name, onOpenPlans)
                 day == null -> RestCard(ui.restLabel, ui.allDays, onPick = { vm.pickDay(it) })
                 else -> {
                     if (ui.doneToday != null && active == null) {
@@ -156,6 +164,38 @@ fun TodayScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun NoPlanCard(onOpenPlans: () -> Unit) {
+    ApexCard(Modifier.fillMaxWidth(), padding = 28.dp) {
+        Text("No plan yet", fontSize = 30.sp, fontWeight = FontWeight.Black)
+        Gap(8.dp)
+        Text(
+            "Create a plan or pick a template, and today's workout shows up here.",
+            color = ApexColors.TextDim,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+        )
+        Gap(16.dp)
+        BigButton("Go to plans", onClick = onOpenPlans, modifier = Modifier.fillMaxWidth(), height = 56.dp)
+    }
+}
+
+@Composable
+private fun EmptyPlanCard(planName: String, onOpenPlans: () -> Unit) {
+    ApexCard(Modifier.fillMaxWidth(), padding = 28.dp) {
+        Text("$planName is empty", fontSize = 26.sp, fontWeight = FontWeight.Black, lineHeight = 30.sp)
+        Gap(8.dp)
+        Text(
+            "Add a workout day with a few exercises and put it on the days you want to train.",
+            color = ApexColors.TextDim,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+        )
+        Gap(16.dp)
+        BigButton("Edit plan", onClick = onOpenPlans, modifier = Modifier.fillMaxWidth(), height = 56.dp)
     }
 }
 

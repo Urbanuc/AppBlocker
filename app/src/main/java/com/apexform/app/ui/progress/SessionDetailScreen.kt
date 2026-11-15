@@ -121,7 +121,8 @@ fun SessionDetailScreen(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(session.dayName, fontSize = 32.sp, fontWeight = FontWeight.Black)
             Text(
-                Stats.dateOf(session.startedAt).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault())),
+                Stats.dateOf(session.startedAt).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault())) +
+                    (session.planName.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
                 color = ApexColors.TextDim,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

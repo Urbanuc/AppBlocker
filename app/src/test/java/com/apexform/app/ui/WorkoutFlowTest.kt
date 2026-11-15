@@ -134,7 +134,8 @@ class WorkoutFlowTest {
 
         // Every tab renders.
         rule.onNodeWithText("Plan").performClick()
-        waitFor("Reset to original")
+        waitFor("Luka's Plan")
+        rule.onNodeWithText("ACTIVE").assertExists()
         rule.onNodeWithText("Progress").performClick()
         waitFor("workout streak")
         waitFor("Volume per week")

@@ -1,6 +1,8 @@
 package com.apexform.app.ui.plan
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -28,15 +30,18 @@ data class PlanUi(
 )
 
 class PlanViewModel(
+    savedState: SavedStateHandle,
     private val repo: WorkoutRepository,
     private val settings: SettingsStore,
 ) : ViewModel() {
 
-    val ui: StateFlow<PlanUi> = combine(repo.activePlan, repo.activeDays, repo.exercises, settings.state) { plan, days, exercises, s ->
+    private val planId: Long = checkNotNull(savedState["planId"])
+
+    val ui: StateFlow<PlanUi> = combine(repo.observePlan(planId), repo.allDays, repo.exercises, settings.state) { plan, days, exercises, s ->
         PlanUi(
             loading = false,
             plan = plan,
-            days = days.map { d -> DayPlan(d, exercises.filter { it.dayId == d.id }.sortedBy { it.sortOrder }) },
+            days = days.filter { it.planId == planId }.map { d -> DayPlan(d, exercises.filter { it.dayId == d.id }.sortedBy { it.sortOrder }) },
             useLb = s.useLb,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlanUi())
@@ -53,6 +58,10 @@ class PlanViewModel(
     fun addExercise(dayId: Long, onAdded: (Long) -> Unit) {
         val spec = ExerciseSpec(name = "New exercise", targets = listOf(10, 10, 10), restSec = settings.state.value.defaultRestSec)
         viewModelScope.launch { onAdded(repo.addExercise(dayId, spec)) }
+    }
+
+    fun setActive() {
+        viewModelScope.launch { repo.setActivePlan(planId) }
     }
 
     fun renameDay(day: WorkoutDay, name: String) {
@@ -83,7 +92,7 @@ class PlanViewModel(
 
     companion object {
         val Factory = viewModelFactory {
-            initializer { PlanViewModel(container.repo, container.settings) }
+            initializer { PlanViewModel(createSavedStateHandle(), container.repo, container.settings) }
         }
     }
 }

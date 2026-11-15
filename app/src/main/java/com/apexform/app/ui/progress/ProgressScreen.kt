@@ -128,7 +128,8 @@ fun ProgressScreen(
                         Column(Modifier.weight(1f)) {
                             Text(item.session.dayName, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                             Text(
-                                Stats.dateOf(item.session.startedAt).format(longDate),
+                                Stats.dateOf(item.session.startedAt).format(longDate) +
+                                    (item.session.planName.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
                                 color = ApexColors.TextDim,
                                 fontSize = 13.sp,
                             )

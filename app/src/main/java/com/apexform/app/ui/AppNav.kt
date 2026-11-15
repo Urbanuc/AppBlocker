@@ -33,7 +33,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.apexform.app.ui.friends.FriendsScreen
 import com.apexform.app.ui.plan.ExerciseEditScreen
+import com.apexform.app.ui.plan.NewPlanScreen
 import com.apexform.app.ui.plan.PlanScreen
+import com.apexform.app.ui.plan.PlansScreen
 import com.apexform.app.ui.progress.ProgressScreen
 import com.apexform.app.ui.progress.SessionDetailScreen
 import com.apexform.app.ui.settings.SettingsScreen
@@ -47,10 +49,13 @@ object Routes {
     const val PROGRESS = "progress"
     const val FRIENDS = "friends"
     const val SETTINGS = "settings"
+    const val NEW_PLAN = "newPlan"
+    const val PLAN_DETAIL = "plan/{planId}"
     const val WORKOUT = "workout/{sessionId}"
     const val EXERCISE = "exercise/{exerciseId}"
     const val SESSION = "session/{sessionId}"
 
+    fun planDetail(planId: Long) = "plan/$planId"
     fun workout(sessionId: Long) = "workout/$sessionId"
     fun exercise(exerciseId: Long) = "exercise/$exerciseId"
     fun session(sessionId: Long) = "session/$sessionId"
@@ -91,11 +96,36 @@ fun ApexApp() {
             composable(Routes.TODAY) {
                 TodayScreen(
                     onOpenWorkout = { nav.navigate(Routes.workout(it)) },
+                    onOpenPlans = {
+                        nav.navigate(Routes.PLAN) {
+                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 )
             }
             composable(Routes.PLAN) {
-                PlanScreen(onEditExercise = { nav.navigate(Routes.exercise(it)) })
+                PlansScreen(
+                    onOpenPlan = { nav.navigate(Routes.planDetail(it)) },
+                    onNewPlan = { nav.navigate(Routes.NEW_PLAN) },
+                )
+            }
+            composable(Routes.NEW_PLAN) {
+                NewPlanScreen(
+                    onBack = { nav.popBackStack() },
+                    onCreated = { nav.navigate(Routes.planDetail(it)) { popUpTo(Routes.PLAN) } },
+                )
+            }
+            composable(
+                Routes.PLAN_DETAIL,
+                arguments = listOf(navArgument("planId") { type = NavType.LongType }),
+            ) {
+                PlanScreen(
+                    onBack = { nav.popBackStack() },
+                    onEditExercise = { nav.navigate(Routes.exercise(it)) },
+                )
             }
             composable(Routes.PROGRESS) {
                 ProgressScreen(onOpenSession = { nav.navigate(Routes.session(it)) })

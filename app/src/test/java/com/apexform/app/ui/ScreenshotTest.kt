@@ -62,6 +62,24 @@ class ScreenshotTest {
     }
 
     @Test
+    fun workout() {
+        TestPlans.installLukasPlan()
+        kotlinx.coroutines.runBlocking {
+            val repo = app.container.repo
+            val today = java.time.LocalDate.now().dayOfWeek.value
+            repo.getActiveDays().forEach { repo.updateDay(it.copy(weekdays = if (it.name == "Pull") "$today" else "")) }
+        }
+        waitFor("Start Pull")
+        shot("20-today-pull")
+        rule.onNodeWithText("Start Pull").performClick()
+        waitFor("Warm-up")
+        shot("21-warmup")
+        rule.onNodeWithText("Skip warm-up").performClick()
+        waitFor("Set 1 of 4")
+        shot("22-set")
+    }
+
+    @Test
     fun plans_and_editor() {
         TestPlans.installLukasPlan()
         waitFor("Luka's Plan", substring = true)

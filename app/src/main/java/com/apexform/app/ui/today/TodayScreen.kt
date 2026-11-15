@@ -32,6 +32,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apexform.app.data.Exercise
 import com.apexform.app.data.WorkoutDay
 import com.apexform.app.data.formatWeight
+import com.apexform.app.data.hasSetWeights
 import com.apexform.app.data.swapOptions
 import com.apexform.app.data.targetsLabel
 import com.apexform.app.ui.components.ApexCard
@@ -118,6 +119,15 @@ fun TodayScreen(
                     }
                     SwapToggle(day, onSelect = vm::setSwapMode)
                     SectionLabel("Exercises")
+                    if (ui.exercises.isEmpty()) {
+                        ApexCard(Modifier.fillMaxWidth(), padding = 24.dp) {
+                            Text("${day.name} has no exercises yet", fontWeight = FontWeight.Black, fontSize = 20.sp)
+                            Gap(4.dp)
+                            Text("Add some in the plan editor to start this workout.", color = ApexColors.TextDim, fontSize = 14.sp)
+                            Gap(12.dp)
+                            BigButton("Edit plan", onClick = onOpenPlans, modifier = Modifier.fillMaxWidth(), primary = false, height = 48.dp)
+                        }
+                    }
                     ui.exercises.forEachIndexed { i, ex -> ExerciseRow(i + 1, ex, ui.useLb) }
                     if (ui.exercises.any { it.estimated }) {
                         Text(
@@ -288,7 +298,7 @@ private fun ExerciseRow(number: Int, ex: Exercise, useLb: Boolean) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 val detail = listOfNotNull(
-                    ex.weightKg?.let { formatWeight(it, useLb) },
+                    if (ex.hasSetWeights()) "weight per set" else ex.weightKg?.let { formatWeight(it, useLb) },
                     ex.cue.takeIf { it.isNotBlank() },
                 ).joinToString(" · ")
                 if (detail.isNotBlank()) {

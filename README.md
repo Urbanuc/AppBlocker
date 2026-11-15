@@ -1,8 +1,23 @@
 # Apex Form
 
-A personal workout tracker for Android: count reps, run rest timers, edit the plan, watch progress.
+A workout tracker for Android where anyone can build their own training plan: choose exercises,
+sets, reps per set, rest time and training days, then count reps, run rest timers and watch progress.
 Kotlin, Jetpack Compose (Material 3, dark only), Room, min SDK 26. Works fully offline and without
 an account; the Friends tab is optional and off by default.
+
+Version 2.0 adds plans. Version 1 had one fixed plan; it is now a normal saved plan called
+**Luka's Plan**.
+
+## Updating from version 1
+
+Install the new APK **over** the installed app (do not uninstall first). The database is migrated
+in place: every workout, logged set and note is kept, and the plan you had, including your edits to
+it, becomes "Luka's Plan", set as the active plan. Onboarding is skipped.
+
+- To be safe, make a backup in version 1 first: Settings → Backup → Export. Version 2 can restore it.
+- An update only installs if the APK is signed with the same key as the installed one. A debug APK
+  built on another computer has a different key; Android then refuses it, and uninstalling to get
+  around that deletes the app's data. In that case export a backup first and import it afterwards.
 
 ## Build and install
 
@@ -35,26 +50,70 @@ on) or copy the file to the phone and open it (allow "install unknown apps" for 
 Other useful tasks:
 
 ```
-./gradlew testDebugUnitTest   # logic tests + Robolectric UI smoke tests, no device needed
+./gradlew testDebugUnitTest   # 71 JVM tests incl. Robolectric UI tests, no device needed
 ./gradlew lintDebug           # Android lint
 ```
+
+The tests also render the main screens to `app/build/screenshots/*.png`.
 
 ## What is in the app
 
 | Tab | What it does |
 | --- | --- |
-| **Today** | Opens on today's workout by weekday (Mon/Thu Push, Tue/Fri Pull, rest card otherwise). Sunny-day swap on Pull day, start / resume, train on a rest day if you want. |
-| **Workout** | Warm-up checklist → for every set: exercise, cue, "Set 2 of 4", target, big rep counter with +/−, big Done. Done logs the set and starts that exercise's rest timer. Swipe right or tap a set chip to fix a logged set. Tap the target to change it. Optional exercises have a Skip button. Timed holds run their own countdown. Summary at the end. Screen stays on. |
-| **Plan** | Edit everything: name, cue, sets, target per set, rest, weight, order (arrows), add / remove, which weekdays a workout is on, reset to the default plan. |
-| **Progress** | Streak and week counters, 6-week calendar, volume per week, per-exercise charts (total and best set), personal bests, history (tap a workout to see every set). |
-| **Friends** | Off until you turn it on. Username only, friend code / username requests that must be accepted, weekly leaderboard, feed. Needs Firebase, see below. |
-| **Settings** (gear on Today) | Sound, vibration, default rest, kg / lb, reminder time (training days only), Friends switch, JSON export / import. |
+| **Today** | Follows the active plan and the weekday: today's workout, or a rest card. Start / resume, pick another workout of the plan, swap variants where a day has them. |
+| **Workout** | Warm-up checklist (if the plan has one) → for every set: exercise, cue, weight, "Set 2 of 4", target, big rep counter with +/−, big Done. Done logs the set and starts that exercise's rest timer. Swipe right or tap a set chip to fix a logged set. Timed holds run their own countdown, supersets alternate. Summary at the end. Screen stays on. |
+| **Plan** | All your plans, one marked ACTIVE. New plan, duplicate, rename, delete, set active. Tap a plan to edit it. |
+| **Progress** | Streak and week counters, 6-week calendar, volume per week, per-exercise charts (total and best set), personal bests, history (tap a workout to see every set). Charts and bests follow the exercise name, across plans. |
+| **Friends** | Off until you turn it on. Username only, friend code / username requests that must be accepted, weekly leaderboard, feed, plans a friend sent you. Needs Firebase, see below. |
+| **Settings** (gear on Today) | Sound, vibration, default rest, kg / lb, reminder time (training days only), Friends switch, JSON backup export / import. |
 
-Smart bits:
+### Plans
 
-- Exercises marked `*` are estimates. After a session the summary offers to recalibrate them from
-  set 1 (100 % / 80 % / 70 % / 65 %).
-- Every target hit two sessions in a row → suggestion to add +1 or +2 reps (one tap).
+A plan has a name, an optional note, workout days, and a weekly schedule.
+
+- **Plan screen**: workout days, and a Week card where every weekday is set to a workout day or to
+  rest (a rest day can have a label like "Rest / easy run"). Menu: rename, warm-up checklist, share
+  or export, reset to original.
+- **Day screen**: weekday chips, the exercises in order (drag the handle to reorder), add exercise,
+  rename or delete the day.
+- **Add exercise**: searchable library of 68 bodyweight and dumbbell exercises with a default type
+  and cue, filter by Push / Pull / Legs / Core / Full body, or create a custom exercise and keep it
+  in your library.
+- **Exercise editor**: name, cue, type (reps, timed hold, reps per side), number of sets with a
+  target for each set, rest, weight (one for all sets or one per set), superset with the next
+  exercise, optional, note. "Test your max" turns a tested max into starting targets (45–60 % for
+  reps, 60–75 % for holds).
+- Deleting a set, an exercise, a day or a plan always asks first. Deleting or switching plans
+  never deletes workout history; each workout remembers the plan it was done in.
+- **Reset to original** (plans made from a template, including Luka's Plan) restores the template
+  exactly.
+
+### New installs
+
+A fresh install starts with a short safety note (general fitness guidance, not medical advice,
+stop if something hurts) and then "Build your own plan" or "Start from a template". No plan is
+preloaded. Templates: Beginner Full Body (3 days), Push / Pull / Legs (3 or 6 days), Upper / Lower
+(4 days), Calisthenics Basics, Luka's Push/Pull, Empty plan. Every template is editable afterwards.
+
+### Sharing a plan
+
+Plan screen → menu → **Share or export**: a share code (`APEX1:…`, short enough for a chat message),
+the system share sheet, or a JSON file. **New plan → Import a plan**: paste a code or pick a file,
+check the preview, rename it, import it as a copy.
+
+Imported text is treated as untrusted: only known fields are read, every value is type- and
+range-checked, sizes are capped (14 days, 20 exercises per day, 20 sets per exercise, input and
+decompressed size), control characters are removed. Personal notes are never part of an export.
+
+With Friends switched on, the same screen can send the plan to one friend you pick. They get an
+offer they can preview and accept as a copy, or decline. Nothing is public or automatic.
+
+### Smart bits (any plan)
+
+- Exercises marked `*` are estimates (anything from the library or a template starts that way).
+  After a session the summary offers to recalibrate them from set 1 (100 % / 80 % / 70 % / 65 %).
+- Every target hit two sessions in a row → suggestion to add +1 or +2 reps (+5 or +10 s for holds).
+  The history follows the exercise name, so it carries over between plans.
 - First set 3 or more reps short → suggestion to lower all numbers by about 15 %.
 - Notes per session and per exercise (pencil icon during a workout).
 
@@ -80,12 +139,13 @@ The app builds and runs without any of this. The Friends tab then says "Firebase
 4. **Build → Authentication → Get started → Sign-in method → Anonymous → Enable.**
 5. **Build → Firestore Database → Create database** (production mode, any region close to you).
 6. **Firestore → Rules**: replace everything with the contents of [`firestore.rules`](firestore.rules)
-   and press **Publish**.
+   and press **Publish**. (If you set Firebase up for version 1, publish the rules again: version 2
+   adds a rule for plans sent between friends.)
 7. Rebuild (`./gradlew assembleDebug`) and reinstall. In the app: Settings → Friends on, pick a
    username, share your friend code.
 
 What is shared with accepted friends: username, sessions this week, total reps this week, streak,
-and "finished Push day" entries. Exact reps of your last workout are shared only with friends you
+and "finished Push day" entries. A plan is only shared when you send it to a friend yourself. Exact reps of your last workout are shared only with friends you
 switch that on for. Notes, weights and the plan never leave the phone. "Leave Friends and delete my
 online data" removes every document of yours and the anonymous account.
 
@@ -101,12 +161,29 @@ against a real Firebase project yet. Treat the first try with a friend as a test
 app/src/main/java/com/apexform/app/
   ApexFormApp.kt        Application + AppContainer (manual dependency injection)
   MainActivity.kt       single activity
-  data/                 Room entities, DAOs, DefaultPlan, WorkoutRepository, SettingsStore, Backup
-  domain/               SuggestionEngine (recalibrate / progress / lower), Stats (streak, weeks, bests)
+  data/                 Room entities, DAOs, Migrations (1 → 2), WorkoutRepository, SettingsStore,
+                        PlanSpec, DefaultPlan (Luka's plan), PlanTemplates, ExerciseLibrary,
+                        PlanCodec (share code / JSON with validation), Backup
+  domain/               SuggestionEngine (recalibrate / progress / lower / test your max),
+                        WorkoutSteps (set order, supersets), Stats (streak, weeks, bests)
   timer/                RestTimer (alarm-backed countdown), TimerReceiver, Alerts, Notifications
   reminder/             daily reminder alarm, boot receiver
   friends/              FriendsRepository (Firebase Auth + Firestore)
-  ui/                   AppNav + one package per screen, each with its ViewModel (MVVM)
+  ui/                   AppNav + one package per area, one ViewModel per screen (MVVM):
+                        today, workout, plan (plans, plan, day, library, exercise, import, share),
+                        progress, friends, settings, onboarding
+app/schemas/            exported Room schema of every database version (used by MigrationTest)
 app/src/test/           JVM tests
 firestore.rules         security rules for the Friends feature
 ```
+
+### Database versions
+
+| Version | App | Change |
+| --- | --- | --- |
+| 1 | 1.0 | days, exercises, sessions, set_logs |
+| 2 | 2.0 | plans; days belong to a plan; sessions remember their plan; per-set weights and superset flag on exercises; weight on logged sets; custom_exercises |
+
+Upgrades always run an explicit migration (`data/Migrations.kt`); there is no destructive fallback.
+`MigrationTest` builds a real version 1 database from `app/schemas/…/1.json`, upgrades it and
+checks every row.

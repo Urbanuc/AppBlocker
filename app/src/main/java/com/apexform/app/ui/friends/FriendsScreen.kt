@@ -66,6 +66,7 @@ import com.apexform.app.ui.theme.ApexColors
 @Composable
 fun FriendsScreen(
     onOpenSettings: () -> Unit,
+    onPreviewPlan: () -> Unit,
     vm: FriendsViewModel = viewModel(factory = FriendsViewModel.Factory),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -103,7 +104,7 @@ fun FriendsScreen(
                 !ui.enabled -> OffCard(onEnable = vm::enable)
                 !ui.available -> SetupCard()
                 ui.profile == null -> if (!ui.loading) SignUpCard(busy = ui.busy, onSignUp = vm::signUp)
-                else -> Content(ui, vm)
+                else -> Content(ui, vm, onPreviewPlan)
             }
             Gap(8.dp)
         }
@@ -196,7 +197,19 @@ private fun SignUpCard(busy: Boolean, onSignUp: (String) -> Unit) {
 }
 
 @Composable
-private fun Content(ui: FriendsUi, vm: FriendsViewModel) {
+private fun Content(ui: FriendsUi, vm: FriendsViewModel, onPreviewPlan: () -> Unit) {
+    // Plans friends sent: shown on top, whatever tab is open. Nothing is imported without a preview.
+    ui.planShares.forEach { share ->
+        ApexCard(Modifier.fillMaxWidth(), color = ApexColors.AccentDim, padding = 16.dp) {
+            Text("${share.fromUsername} sent you a plan", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(share.planName, color = ApexColors.TextDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Gap(10.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Preview", onClick = { vm.previewPlan(share, onPreviewPlan) }, modifier = Modifier.weight(1f), height = 48.dp)
+                BigButton("Decline", onClick = { vm.declinePlan(share) }, modifier = Modifier.weight(1f), primary = false, height = 48.dp)
+            }
+        }
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("Board", "Feed", "Friends" + if (ui.incoming.isNotEmpty()) " (${ui.incoming.size})" else "")
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

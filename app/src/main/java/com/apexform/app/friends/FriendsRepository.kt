@@ -32,6 +32,9 @@ data class SharedStats(
 
 data class FeedEntry(val username: String, val dayName: String, val finishedAt: Long, val details: List<String> = emptyList())
 
+/** A plan a friend offered. [code] is an ordinary share code and is validated like any import. */
+data class PlanShare(val id: String, val fromUid: String, val fromUsername: String, val planName: String, val code: String)
+
 class FriendsException(message: String) : Exception(message)
 
 /**
@@ -48,6 +51,7 @@ class FriendsException(message: String) : Exception(message)
  * - `requests/{from}_{to}`           pending friend request
  * - `stats/{uid}`                    username, sessions, reps, streak, last finished workouts (friends only)
  * - `details/{uid}`                  exact reps of the last workout (only friends with shareDetails)
+ * - `planShares/{id}`                a plan one user sent to one chosen friend (readable by those two only)
  */
 class FriendsRepository(private val context: Context, private val repo: WorkoutRepository) {
 
@@ -123,6 +127,8 @@ class FriendsRepository(private val context: Context, private val repo: WorkoutR
         users().document(me).collection("blocked").get().await().documents.forEach { it.reference.delete().await() }
         requests().whereEqualTo("from", me).get().await().documents.forEach { it.reference.delete().await() }
         requests().whereEqualTo("to", me).get().await().documents.forEach { it.reference.delete().await() }
+        db.collection("planShares").whereEqualTo("from", me).get().await().documents.forEach { it.reference.delete().await() }
+        db.collection("planShares").whereEqualTo("to", me).get().await().documents.forEach { it.reference.delete().await() }
         db.collection("stats").document(me).delete().await()
         db.collection("details").document(me).delete().await()
         if (profile != null) {
@@ -261,6 +267,51 @@ class FriendsRepository(private val context: Context, private val repo: WorkoutR
         syncStats()
     }
 
+    // ---- Sharing a plan with one friend ----------------------------------------------------
+
+    /**
+     * Offers a plan to exactly one friend. It is only ever called from the Share screen when the
+     * user taps that friend; nothing is shared automatically and nothing is public.
+     */
+    suspend fun sharePlan(friend: Friend, planName: String, code: String) {
+        val me = profile() ?: throw FriendsException("Create your username first")
+        if (code.length > MAX_SHARE_CODE) throw FriendsException("This plan is too large to send")
+        try {
+            db.collection("planShares").document().set(
+                mapOf(
+                    "from" to me.uid,
+                    "to" to friend.uid,
+                    "fromUsername" to me.username,
+                    "planName" to planName.take(60),
+                    "code" to code,
+                    "createdAt" to System.currentTimeMillis(),
+                ),
+            ).await()
+        } catch (e: Exception) {
+            throw FriendsException("Could not send the plan")
+        }
+    }
+
+    /** Plans friends offered to this user and that are still waiting for an answer. */
+    suspend fun incomingPlanShares(): List<PlanShare> {
+        val me = uid ?: return emptyList()
+        return db.collection("planShares").whereEqualTo("to", me).get().await().documents.map {
+            PlanShare(
+                id = it.id,
+                fromUid = it.getString("from").orEmpty(),
+                fromUsername = it.getString("fromUsername").orEmpty().take(40),
+                planName = it.getString("planName").orEmpty().take(60),
+                code = it.getString("code").orEmpty(),
+            )
+        }
+    }
+
+    /** Removes an offer once it was accepted or declined. */
+    suspend fun deletePlanShare(id: String) {
+        if (uid == null) return
+        db.collection("planShares").document(id).delete().await()
+    }
+
     // ---- Shared stats ----------------------------------------------------------------------
 
     /**
@@ -345,5 +396,6 @@ class FriendsRepository(private val context: Context, private val repo: WorkoutR
         val USERNAME = Regex("^[A-Za-z0-9_]{3,20}$")
         const val CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         const val RECENT = 5
+        const val MAX_SHARE_CODE = 60_000
     }
 }

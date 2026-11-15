@@ -44,6 +44,8 @@ import com.apexform.app.ui.onboarding.OnboardingScreen
 import com.apexform.app.ui.onboarding.OnboardingViewModel
 import com.apexform.app.ui.plan.DayScreen
 import com.apexform.app.ui.plan.ExerciseEditScreen
+import com.apexform.app.ui.plan.ImportPlanScreen
+import com.apexform.app.ui.plan.SharePlanScreen
 import com.apexform.app.ui.plan.LibraryScreen
 import com.apexform.app.ui.plan.NewPlanScreen
 import com.apexform.app.ui.plan.PlanScreen
@@ -63,6 +65,8 @@ object Routes {
     const val SETTINGS = "settings"
     const val NEW_PLAN = "newPlan"
     const val PLAN_DETAIL = "plan/{planId}"
+    const val SHARE_PLAN = "sharePlan/{planId}"
+    const val IMPORT_PLAN = "importPlan"
     const val DAY = "day/{dayId}"
     const val LIBRARY = "library/{dayId}"
     const val WORKOUT = "workout/{sessionId}"
@@ -70,6 +74,7 @@ object Routes {
     const val SESSION = "session/{sessionId}"
 
     fun planDetail(planId: Long) = "plan/$planId"
+    fun sharePlan(planId: Long) = "sharePlan/$planId"
     fun day(dayId: Long) = "day/$dayId"
     fun library(dayId: Long) = "library/$dayId"
     fun workout(sessionId: Long) = "workout/$sessionId"
@@ -161,7 +166,7 @@ fun ApexApp(onboarding: OnboardingViewModel = viewModel(factory = OnboardingView
                 NewPlanScreen(
                     onBack = { nav.popBackStack() },
                     onCreated = { nav.navigate(Routes.planDetail(it)) { popUpTo(Routes.PLAN) } },
-                    onImport = { },
+                    onImport = { nav.navigate(Routes.IMPORT_PLAN) },
                 )
             }
             composable(
@@ -171,7 +176,19 @@ fun ApexApp(onboarding: OnboardingViewModel = viewModel(factory = OnboardingView
                 PlanScreen(
                     onBack = { nav.popBackStack() },
                     onOpenDay = { nav.navigate(Routes.day(it)) },
-                    onShare = { },
+                    onShare = { nav.navigate(Routes.sharePlan(it)) },
+                )
+            }
+            composable(
+                Routes.SHARE_PLAN,
+                arguments = listOf(navArgument("planId") { type = NavType.LongType }),
+            ) {
+                SharePlanScreen(onBack = { nav.popBackStack() })
+            }
+            composable(Routes.IMPORT_PLAN) {
+                ImportPlanScreen(
+                    onBack = { nav.popBackStack() },
+                    onImported = { nav.navigate(Routes.planDetail(it)) { popUpTo(Routes.IMPORT_PLAN) { inclusive = true } } },
                 )
             }
             composable(
@@ -198,7 +215,10 @@ fun ApexApp(onboarding: OnboardingViewModel = viewModel(factory = OnboardingView
                 ProgressScreen(onOpenSession = { nav.navigate(Routes.session(it)) })
             }
             composable(Routes.FRIENDS) {
-                FriendsScreen(onOpenSettings = { nav.navigate(Routes.SETTINGS) })
+                FriendsScreen(
+                    onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                    onPreviewPlan = { nav.navigate(Routes.IMPORT_PLAN) },
+                )
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(onBack = { nav.popBackStack() })

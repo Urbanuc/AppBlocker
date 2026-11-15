@@ -83,6 +83,24 @@ service cloud.firestore {
       allow delete: if signedIn() && request.auth.uid in [resource.data.from, resource.data.to];
     }
 
+    // A plan one user sends to one chosen friend. Only those two can ever read it; it can only be
+    // sent to someone who has the sender in their friend list; the receiver accepts it as a copy
+    // (or declines) and the offer is deleted either way.
+    match /planShares/{shareId} {
+      allow get: if signedIn()
+        && (resource == null || request.auth.uid in [resource.data.from, resource.data.to]);
+      allow list: if signedIn()
+        && (request.auth.uid == resource.data.from || request.auth.uid == resource.data.to);
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.keys().hasOnly(['from', 'to', 'fromUsername', 'planName', 'code', 'createdAt'])
+        && request.resource.data.code is string && request.resource.data.code.size() <= 60000
+        && request.resource.data.planName is string && request.resource.data.planName.size() <= 60
+        && isFriendOf(request.resource.data.to);
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid in [resource.data.from, resource.data.to];
+    }
+
     // Shared numbers: username, sessions, total reps, streak, names of finished workouts.
     match /stats/{uid} {
       allow get: if isMe(uid) || isFriendOf(uid);

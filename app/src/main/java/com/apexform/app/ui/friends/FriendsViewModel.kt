@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.apexform.app.PendingImport
 import com.apexform.app.container
 import com.apexform.app.data.SettingsStore
 import com.apexform.app.friends.BlockedUser
@@ -12,6 +13,7 @@ import com.apexform.app.friends.Friend
 import com.apexform.app.friends.FriendRequest
 import com.apexform.app.friends.FriendsException
 import com.apexform.app.friends.FriendsRepository
+import com.apexform.app.friends.PlanShare
 import com.apexform.app.friends.Profile
 import com.apexform.app.friends.SharedStats
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,12 +41,15 @@ data class FriendsUi(
     val board: List<SharedStats> = emptyList(),
     val sort: BoardSort = BoardSort.SESSIONS,
     val feed: List<FeedEntry> = emptyList(),
+    /** Plans friends sent and that wait for accept / decline. */
+    val planShares: List<PlanShare> = emptyList(),
     val message: String? = null,
 )
 
 class FriendsViewModel(
     private val friends: FriendsRepository,
     private val settings: SettingsStore,
+    private val setPendingImport: (PendingImport) -> Unit,
 ) : ViewModel() {
 
     private val state = MutableStateFlow(FriendsUi(available = friends.available))
@@ -87,6 +92,7 @@ class FriendsViewModel(
                         incoming = friends.incomingRequests(),
                         outgoing = friends.outgoingRequests(),
                         blocked = friends.blocked(),
+                        planShares = runCatching { friends.incomingPlanShares() }.getOrDefault(emptyList()),
                         board = board,
                         feed = board.flatMap { s -> s.recent }.sortedByDescending { e -> e.finishedAt }.take(30),
                     )
@@ -127,12 +133,23 @@ class FriendsViewModel(
         state.value = FriendsUi(available = friends.available)
     }
 
+    /** Hands a friend's plan to the import screen, where it is validated and previewed first. */
+    fun previewPlan(share: PlanShare, onReady: () -> Unit) {
+        setPendingImport(PendingImport(code = share.code, from = share.fromUsername, shareId = share.id))
+        onReady()
+    }
+
+    fun declinePlan(share: PlanShare) = act { friends.deletePlanShare(share.id) }
+
     fun setSort(sort: BoardSort) = state.update { it.copy(sort = sort) }
     fun messageShown() = state.update { it.copy(message = null) }
 
     companion object {
         val Factory = viewModelFactory {
-            initializer { FriendsViewModel(container.friends, container.settings) }
+            initializer {
+                val c = container
+                FriendsViewModel(c.friends, c.settings, setPendingImport = { c.pendingImport = it })
+            }
         }
     }
 }

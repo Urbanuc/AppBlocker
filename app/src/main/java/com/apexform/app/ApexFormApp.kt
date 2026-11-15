@@ -17,12 +17,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
+/** A share code waiting to be previewed, with where it came from. */
+data class PendingImport(val code: String, val from: String, val shareId: String? = null)
+
 /** Manual dependency container: one instance of each app-wide object. */
 class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsStore(context)
     val repo = WorkoutRepository(AppDatabase.create(context))
     val backup = Backup(repo, settings)
+
+    /** A plan handed to the import screen from elsewhere in the app (a friend's shared plan). */
+    @Volatile
+    var pendingImport: PendingImport? = null
     val friends = FriendsRepository(context.applicationContext, repo)
 
     /** Pushes the shared numbers after a workout. A no-op unless Friends is on and set up. */

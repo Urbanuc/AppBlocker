@@ -3,6 +3,8 @@ package com.apexform.app.ui
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -19,10 +21,16 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -32,7 +40,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.apexform.app.ui.friends.FriendsScreen
+import com.apexform.app.ui.onboarding.OnboardingScreen
+import com.apexform.app.ui.onboarding.OnboardingViewModel
+import com.apexform.app.ui.plan.DayScreen
 import com.apexform.app.ui.plan.ExerciseEditScreen
+import com.apexform.app.ui.plan.LibraryScreen
 import com.apexform.app.ui.plan.NewPlanScreen
 import com.apexform.app.ui.plan.PlanScreen
 import com.apexform.app.ui.plan.PlansScreen
@@ -51,11 +63,15 @@ object Routes {
     const val SETTINGS = "settings"
     const val NEW_PLAN = "newPlan"
     const val PLAN_DETAIL = "plan/{planId}"
+    const val DAY = "day/{dayId}"
+    const val LIBRARY = "library/{dayId}"
     const val WORKOUT = "workout/{sessionId}"
     const val EXERCISE = "exercise/{exerciseId}"
     const val SESSION = "session/{sessionId}"
 
     fun planDetail(planId: Long) = "plan/$planId"
+    fun day(dayId: Long) = "day/$dayId"
+    fun library(dayId: Long) = "library/$dayId"
     fun workout(sessionId: Long) = "workout/$sessionId"
     fun exercise(exerciseId: Long) = "exercise/$exerciseId"
     fun session(sessionId: Long) = "session/$sessionId"
@@ -71,10 +87,39 @@ private val tabs = listOf(
 )
 
 @Composable
-fun ApexApp() {
+fun ApexApp(onboarding: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory)) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
+
+    // Fresh install: onboarding first. `null` = still loading, show nothing rather than flash a screen.
+    val needsOnboarding by onboarding.needed.collectAsStateWithLifecycle()
+    var openEditorFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    when (needsOnboarding) {
+        null -> {
+            Box(Modifier.fillMaxSize().background(ApexColors.Background))
+            return
+        }
+
+        true -> {
+            Scaffold(containerColor = ApexColors.Background) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+                    OnboardingScreen(onboarding) { planId, openEditor -> if (openEditor) openEditorFor = planId }
+                }
+            }
+            return
+        }
+
+        else -> Unit
+    }
+    // "Build your own plan" lands directly in the editor of the new plan.
+    LaunchedEffect(openEditorFor) {
+        openEditorFor?.let { planId ->
+            nav.navigate(Routes.PLAN)
+            nav.navigate(Routes.planDetail(planId))
+            openEditorFor = null
+        }
+    }
 
     Scaffold(
         containerColor = ApexColors.Background,
@@ -116,6 +161,7 @@ fun ApexApp() {
                 NewPlanScreen(
                     onBack = { nav.popBackStack() },
                     onCreated = { nav.navigate(Routes.planDetail(it)) { popUpTo(Routes.PLAN) } },
+                    onImport = { },
                 )
             }
             composable(
@@ -124,7 +170,28 @@ fun ApexApp() {
             ) {
                 PlanScreen(
                     onBack = { nav.popBackStack() },
+                    onOpenDay = { nav.navigate(Routes.day(it)) },
+                    onShare = { },
+                )
+            }
+            composable(
+                Routes.DAY,
+                arguments = listOf(navArgument("dayId") { type = NavType.LongType }),
+            ) {
+                DayScreen(
+                    onBack = { nav.popBackStack() },
                     onEditExercise = { nav.navigate(Routes.exercise(it)) },
+                    onAddExercise = { nav.navigate(Routes.library(it)) },
+                )
+            }
+            composable(
+                Routes.LIBRARY,
+                arguments = listOf(navArgument("dayId") { type = NavType.LongType }),
+            ) {
+                LibraryScreen(
+                    onBack = { nav.popBackStack() },
+                    // The new exercise opens in its editor; Back from there returns to the day.
+                    onAdded = { nav.navigate(Routes.exercise(it)) { popUpTo(Routes.LIBRARY) { inclusive = true } } },
                 )
             }
             composable(Routes.PROGRESS) {

@@ -16,9 +16,10 @@ import com.apexform.app.data.SettingsStore
 import com.apexform.app.data.WorkoutRepository
 import com.apexform.app.data.inMode
 import com.apexform.app.data.skippedSet
-import com.apexform.app.data.targetList
 import com.apexform.app.domain.Stats
 import com.apexform.app.domain.Suggestion
+import com.apexform.app.domain.WorkoutStep
+import com.apexform.app.domain.WorkoutSteps
 import com.apexform.app.domain.SuggestionEngine
 import com.apexform.app.domain.SuggestionOption
 import com.apexform.app.domain.SuggestionType
@@ -34,7 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** One set of one exercise, in workout order. */
-data class StepUi(val exercise: Exercise, val setIndex: Int, val target: Int, val log: SetLog?)
+typealias StepUi = WorkoutStep
 
 enum class Phase { LOADING, WARMUP, SET, HOLD, REST, SUMMARY, GONE }
 
@@ -159,19 +160,12 @@ class WorkoutViewModel(
         }
     }
 
-    private fun buildSteps(session: Session, exercises: List<Exercise>, logs: List<SetLog>): List<StepUi> {
-        val skipped = session.skippedSet()
-        val byKey = logs.associateBy { it.exerciseId to it.setIndex }
-        return exercises
-            .filter { it.dayId == session.dayId && it.inMode(session.swapMode) }
-            .sortedBy { it.sortOrder }
-            .flatMap { ex ->
-                ex.targetList().mapIndexedNotNull { i, target ->
-                    val log = byKey[ex.id to i]
-                    if (ex.id in skipped && log == null) null else StepUi(ex, i, target, log)
-                }
-            }
-    }
+    private fun buildSteps(session: Session, exercises: List<Exercise>, logs: List<SetLog>): List<StepUi> =
+        WorkoutSteps.build(
+            exercises = exercises.filter { it.dayId == session.dayId && it.inMode(session.swapMode) },
+            logs = logs,
+            skipped = session.skippedSet(),
+        )
 
     /** The step waiting to be done (never a past one that is being fixed). */
     private fun currentStep(): StepUi? = ui.value.let { it.steps.getOrNull(it.nextIdx) }
@@ -250,7 +244,7 @@ class WorkoutViewModel(
             val unit = if (upcoming.exercise.timed) "s" else "reps"
             RestTimer.start(
                 TimerKind.REST,
-                step.exercise.restSec,
+                step.restAfterSec,
                 "${upcoming.exercise.name} · set ${upcoming.setIndex + 1} · ${upcoming.target} $unit",
             )
         }

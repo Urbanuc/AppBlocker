@@ -7,6 +7,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.apexform.app.container
 import com.apexform.app.data.Plan
 import com.apexform.app.data.PlanSpec
+import com.apexform.app.data.PlanTemplate
+import com.apexform.app.data.PlanTemplates
 import com.apexform.app.data.WorkoutRepository
 import com.apexform.app.data.weekdayList
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +43,13 @@ class PlansViewModel(private val repo: WorkoutRepository) : ViewModel() {
     /** Creates an empty plan and hands back its id so the editor can open on it. */
     fun create(name: String, onCreated: (Long) -> Unit) {
         viewModelScope.launch { onCreated(repo.createPlan(PlanSpec(name = name))) }
+    }
+
+    /** A new plan from a template. It is not made active: that stays the user's call. */
+    fun createFromTemplate(template: PlanTemplate, onCreated: (Long) -> Unit) {
+        viewModelScope.launch {
+            onCreated(repo.createPlan(template.spec, templateKey = PlanTemplates.byKey(template.key)?.key))
+        }
     }
 
     fun setNote(planId: Long, name: String, note: String) {

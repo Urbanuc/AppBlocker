@@ -74,6 +74,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apexform.app.data.formatWeight
+import com.apexform.app.data.weightFor
 import com.apexform.app.domain.Stats
 import com.apexform.app.timer.TimerKind
 import com.apexform.app.ui.components.ApexCard
@@ -260,7 +261,26 @@ private fun WarmUp(ui: WorkoutUi, onStart: () -> Unit) {
 
 @Composable
 private fun SetView(ui: WorkoutUi, vm: WorkoutViewModel, onEditTarget: (StepUi) -> Unit) {
-    val step = ui.step ?: return
+    val step = ui.step
+    if (step == null) {
+        // The plan was changed underneath this workout (day or exercises deleted).
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                ApexCard(Modifier.fillMaxWidth(), padding = 24.dp) {
+                    Text("Nothing left to do", fontWeight = FontWeight.Black, fontSize = 24.sp)
+                    Gap(6.dp)
+                    Text(
+                        "This workout's exercises are no longer in the plan. Finish to keep what you logged.",
+                        color = ApexColors.TextDim,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                    )
+                }
+            }
+            BigButton("Finish workout", onClick = vm::finishNow, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        }
+        return
+    }
     val ex = step.exercise
     val sets = ui.setsOfExercise
     val unit = if (ex.timed) "s" else "reps"
@@ -291,13 +311,17 @@ private fun SetView(ui: WorkoutUi, vm: WorkoutViewModel, onEditTarget: (StepUi) 
             Gap(10.dp)
             Text(ex.name, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black)
             val detail = listOfNotNull(
-                ex.weightKg?.let { formatWeight(it, ui.useLb) },
+                ex.weightFor(step.setIndex)?.let { formatWeight(it, ui.useLb) },
                 ex.cue.takeIf { it.isNotBlank() },
-                "per arm".takeIf { ex.perSide },
+                "each side".takeIf { ex.perSide },
             ).joinToString(" · ")
             if (detail.isNotBlank()) {
                 Gap(4.dp)
                 Text(detail, color = ApexColors.TextDim, fontSize = 16.sp, lineHeight = 22.sp)
+            }
+            if (step.supersetWith != null) {
+                Gap(4.dp)
+                Text("Superset with ${step.supersetWith}", color = ApexColors.TextDim, fontSize = 14.sp)
             }
             if (ex.estimated && step.setIndex == 0 && step.log == null) {
                 Gap(4.dp)

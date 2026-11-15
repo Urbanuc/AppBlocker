@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.apexform.app.data.ExerciseType
 import com.apexform.app.ui.components.ApexCard
 import com.apexform.app.ui.components.BigButton
 import com.apexform.app.ui.components.Gap
@@ -58,7 +59,9 @@ fun ExerciseEditScreen(
 ) {
     val d by vm.draft.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var removeSet by rememberSaveable { mutableStateOf<Int?>(null) }
     val unit = if (d.timed) "s" else "reps"
+    val weightUnit = if (d.useLb) "lb" else "kg"
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -80,6 +83,19 @@ fun ExerciseEditScreen(
             Field("Name", d.name) { v -> vm.edit { it.copy(name = v) } }
             Field("Cue", d.cue, placeholder = "Short form reminder") { v -> vm.edit { it.copy(cue = v) } }
 
+            SectionLabel("Type")
+            TypeSelector(d.type, onSelect = vm::setType)
+            Text(
+                when (d.type) {
+                    ExerciseType.REPS -> "Count reps for every set."
+                    ExerciseType.TIMED -> "Targets are seconds; each set runs its own countdown."
+                    ExerciseType.PER_SIDE -> "Targets are reps for each side: do left and right, then log the set."
+                },
+                color = ApexColors.TextDim,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+
             SectionLabel("Sets – target $unit for each")
             d.targets.forEachIndexed { i, target ->
                 ApexCard(Modifier.fillMaxWidth(), padding = 10.dp) {
@@ -96,17 +112,35 @@ fun ExerciseEditScreen(
                             onPlus = { vm.changeTarget(i, 1) },
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(onClick = { vm.removeSet(i) }, enabled = d.targets.size > 1) {
+                        IconButton(onClick = { removeSet = i }, enabled = d.targets.size > 1) {
                             Icon(
                                 Icons.Rounded.Close,
-                                contentDescription = "Remove set",
+                                contentDescription = "Remove set ${i + 1}",
                                 tint = if (d.targets.size > 1) ApexColors.TextDim else ApexColors.TextFaint,
                             )
                         }
                     }
+                    if (d.perSetWeights) {
+                        OutlinedTextField(
+                            value = d.setWeightTexts.getOrElse(i) { "" },
+                            onValueChange = { vm.setWeightOfSet(i, it) },
+                            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
+                            label = { Text("Set ${i + 1} weight ($weightUnit)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        )
+                    }
                 }
             }
-            BigButton("Add set", onClick = vm::addSet, modifier = Modifier.fillMaxWidth(), primary = false, height = 48.dp)
+            BigButton(
+                "Add set",
+                onClick = vm::addSet,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = d.targets.size < ExerciseEditViewModel.MAX_SETS,
+                primary = false,
+                height = 48.dp,
+            )
 
             SectionLabel("Rest between sets")
             ApexCard(Modifier.fillMaxWidth(), padding = 10.dp) {
@@ -118,15 +152,23 @@ fun ExerciseEditScreen(
                 )
             }
 
-            Field(
-                label = "Weight (${if (d.useLb) "lb" else "kg"}), optional",
-                value = d.weightText,
-                keyboard = KeyboardType.Decimal,
-            ) { v -> vm.edit { it.copy(weightText = v.filter { c -> c.isDigit() || c == '.' || c == ',' }) } }
-
+            SectionLabel("Weight")
+            if (!d.perSetWeights) {
+                Field(
+                    label = "Weight ($weightUnit), optional",
+                    value = d.weightText,
+                    keyboard = KeyboardType.Decimal,
+                ) { v -> vm.edit { it.copy(weightText = vm.cleanNumber(v)) } }
+            }
             ApexCard(Modifier.fillMaxWidth(), padding = 8.dp) {
-                Toggle("Timed hold", "Targets are seconds, with a countdown", d.timed) { v -> vm.edit { it.copy(timed = v) } }
-                Toggle("Per arm", "Reps are done on each side", d.perSide) { v -> vm.edit { it.copy(perSide = v) } }
+                Toggle("Different weight per set", "Each set gets its own weight field above", d.perSetWeights, vm::setPerSetWeights)
+            }
+
+            SectionLabel("Options")
+            ApexCard(Modifier.fillMaxWidth(), padding = 8.dp) {
+                Toggle("Superset with next exercise", "Alternate sets with the exercise below, rest after both", d.supersetWithNext) { v ->
+                    vm.edit { it.copy(supersetWithNext = v) }
+                }
                 Toggle("Optional", "Can be skipped with one tap", d.optional) { v -> vm.edit { it.copy(optional = v) } }
                 Toggle("Estimated *", "Offer to recalibrate after the next session", d.estimated) { v ->
                     vm.edit { it.copy(estimated = v) }
@@ -161,6 +203,19 @@ fun ExerciseEditScreen(
             onClick = { vm.save(onBack) },
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             enabled = d.name.isNotBlank(),
+        )
+    }
+
+    removeSet?.let { index ->
+        AlertDialog(
+            onDismissRequest = { removeSet = null },
+            containerColor = ApexColors.Card,
+            title = { Text("Remove set ${index + 1}?") },
+            text = { Text("${d.name} goes from ${d.targets.size} to ${d.targets.size - 1} sets.") },
+            confirmButton = {
+                TextButton(onClick = { vm.removeSet(index); removeSet = null }) { Text("Remove", color = ApexColors.Danger) }
+            },
+            dismissButton = { TextButton(onClick = { removeSet = null }) { Text("Cancel") } },
         )
     }
 

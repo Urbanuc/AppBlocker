@@ -146,10 +146,12 @@ class ScreensSmokeTest {
             repo.updateSession(repo.getSession(id)!!.copy(finishedAt = start + 30 * 60_000L, note = "neck felt tight"))
         }
 
-        // Plan → edit Dips: add a fifth set and save.
+        // Plans → Luka's Plan → Push → edit Dips: add a fifth set and save.
         rule.onNodeWithText("Plan").performClick()
         waitFor("Luka's Plan")
         rule.onNodeWithText("Luka's Plan").performClick()
+        waitFor("Add workout day")
+        rule.onAllNodes(hasText("Push"))[0].performClick()
         waitFor("Dips")
         rule.onNodeWithText("Dips").performScrollTo().performClick()
         waitFor("Edit exercise")
@@ -160,14 +162,17 @@ class ScreensSmokeTest {
         waitFor("9/8/6/5/5")
         assertEquals("9,8,6,5,5", runBlocking { repo.getExercises().first { it.name == "Dips" }.targets })
 
-
-        // Reset brings the default plan back.
-        rule.onNodeWithText("Reset to original").performScrollTo().performClick()
+        // Reset to original brings the plan back exactly.
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor("Add workout day")
+        rule.onNodeWithContentDescription("Plan options").performClick()
+        rule.onNodeWithText("Reset to original").performClick()
+        waitFor("Reset Luka's Plan?")
         rule.onNodeWithText("Reset").performClick()
-        waitFor("9/8/6/5")
+        rule.waitUntil(15_000) { runBlocking { repo.getExercises().first { it.name == "Dips" }.targets } == "9,8,6,5" }
 
         // Settings: default rest goes up in 15 s steps.
-        rule.onNodeWithContentDescription("Back").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         waitFor("New plan")
         rule.onNodeWithText("Today").performClick()
         rule.onNodeWithContentDescription("Settings").performClick()

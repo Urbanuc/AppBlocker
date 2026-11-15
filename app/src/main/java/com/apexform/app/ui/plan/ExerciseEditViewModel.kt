@@ -8,6 +8,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.apexform.app.container
 import com.apexform.app.data.Exercise
+import com.apexform.app.data.ExerciseType
+import com.apexform.app.data.decodeSetWeights
+import com.apexform.app.data.encodeSetWeights
+import com.apexform.app.data.formatNumber
+import com.apexform.app.data.hasSetWeights
+import com.apexform.app.data.type
 import com.apexform.app.data.SettingsStore
 import com.apexform.app.data.WorkoutRepository
 import com.apexform.app.data.swapOptions
@@ -27,15 +33,20 @@ data class ExerciseDraft(
     val targets: List<Int> = emptyList(),
     val restSec: Int = 90,
     val weightText: String = "",
+    /** Weight of each set as typed; only used while [perSetWeights] is on. */
+    val setWeightTexts: List<String> = emptyList(),
+    val perSetWeights: Boolean = false,
+    val supersetWithNext: Boolean = false,
     val estimated: Boolean = false,
     val optional: Boolean = false,
-    val timed: Boolean = false,
-    val perSide: Boolean = false,
+    val type: ExerciseType = ExerciseType.REPS,
     val modes: Int = 0,
     val note: String = "",
     val swapOptions: List<String> = emptyList(),
     val useLb: Boolean = false,
-)
+) {
+    val timed: Boolean get() = type == ExerciseType.TIMED
+}
 
 class ExerciseEditViewModel(
     savedState: SavedStateHandle,
@@ -54,21 +65,21 @@ class ExerciseEditViewModel(
         viewModelScope.launch {
             val ex = repo.getExercise(exerciseId) ?: return@launch
             original = ex
-            val weight = ex.weightKg?.let { if (useLb) it * 2.20462 else it }
+            val targets = ex.targetList()
+            val perSet = decodeSetWeights(ex.setWeights)
             _draft.value = ExerciseDraft(
                 loaded = true,
                 name = ex.name,
                 cue = ex.cue,
-                targets = ex.targetList(),
+                targets = targets,
                 restSec = ex.restSec,
-                weightText = weight?.let { w ->
-                    val r = Math.round(w * 10) / 10.0
-                    if (r % 1.0 == 0.0) r.toInt().toString() else r.toString()
-                }.orEmpty(),
+                weightText = shown(ex.weightKg),
+                setWeightTexts = targets.indices.map { shown(perSet.getOrNull(it)) },
+                perSetWeights = ex.hasSetWeights(),
+                supersetWithNext = ex.supersetWithNext,
                 estimated = ex.estimated,
                 optional = ex.optional,
-                timed = ex.timed,
-                perSide = ex.perSide,
+                type = ex.type,
                 modes = ex.modes,
                 note = ex.note,
                 swapOptions = repo.getDay(ex.dayId)?.swapOptions().orEmpty(),
@@ -77,17 +88,56 @@ class ExerciseEditViewModel(
         }
     }
 
+    /** A stored kg value in the unit the user types in. */
+    private fun shown(kg: Double?): String = kg?.let { formatNumber(Math.round((if (useLb) it * KG_TO_LB else it) * 10) / 10.0) }.orEmpty()
+
+    /** A typed weight back to kg; blank or invalid = none. */
+    private fun typed(text: String): Double? =
+        text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 1000 }?.let { if (useLb) it / KG_TO_LB else it }
+
     fun edit(transform: (ExerciseDraft) -> ExerciseDraft) = _draft.update(transform)
+
+    fun setType(type: ExerciseType) = edit { it.copy(type = type) }
+
+    fun setWeightOfSet(index: Int, text: String) = edit { d ->
+        d.copy(setWeightTexts = d.setWeightTexts.mapIndexed { i, t -> if (i == index) cleanNumber(text) else t })
+    }
+
+    /** Switching to per-set weights starts every set at the exercise weight. */
+    fun setPerSetWeights(on: Boolean) = edit { d ->
+        d.copy(
+            perSetWeights = on,
+            setWeightTexts = if (on) d.targets.indices.map { d.setWeightTexts.getOrNull(it)?.ifBlank { d.weightText } ?: d.weightText } else d.setWeightTexts,
+        )
+    }
+
+    fun cleanNumber(text: String): String = text.filter { it.isDigit() || it == '.' || it == ',' }.take(6)
 
     fun changeTarget(index: Int, delta: Int) = edit { d ->
         val step = if (d.timed) delta * 5 else delta
         d.copy(targets = d.targets.mapIndexed { i, t -> if (i == index) (t + step).coerceIn(1, 999) else t })
     }
 
-    fun addSet() = edit { d -> d.copy(targets = d.targets + (d.targets.lastOrNull() ?: if (d.timed) 20 else 10)) }
+    fun addSet() = edit { d ->
+        if (d.targets.size >= MAX_SETS) {
+            d
+        } else {
+            d.copy(
+                targets = d.targets + (d.targets.lastOrNull() ?: if (d.timed) 20 else 10),
+                setWeightTexts = d.setWeightTexts + (d.setWeightTexts.lastOrNull() ?: d.weightText),
+            )
+        }
+    }
 
     fun removeSet(index: Int) = edit { d ->
-        if (d.targets.size <= 1) d else d.copy(targets = d.targets.filterIndexed { i, _ -> i != index })
+        if (d.targets.size <= 1) {
+            d
+        } else {
+            d.copy(
+                targets = d.targets.filterIndexed { i, _ -> i != index },
+                setWeightTexts = d.setWeightTexts.filterIndexed { i, _ -> i != index },
+            )
+        }
     }
 
     fun changeRest(delta: Int) = edit { it.copy(restSec = (it.restSec + delta).coerceIn(0, 600)) }
@@ -97,7 +147,6 @@ class ExerciseEditViewModel(
     fun save(onDone: () -> Unit) {
         val ex = original ?: return onDone()
         val d = _draft.value
-        val weight = d.weightText.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
         viewModelScope.launch {
             repo.updateExercise(
                 ex.copy(
@@ -105,11 +154,13 @@ class ExerciseEditViewModel(
                     cue = d.cue.trim(),
                     targets = d.targets.toTargets(),
                     restSec = d.restSec,
-                    weightKg = weight?.let { if (useLb) it / 2.20462 else it },
+                    weightKg = typed(d.weightText),
+                    setWeights = if (d.perSetWeights) encodeSetWeights(d.targets.indices.map { typed(d.setWeightTexts.getOrElse(it) { "" }) }) else "",
+                    supersetWithNext = d.supersetWithNext,
                     estimated = d.estimated,
                     optional = d.optional,
-                    timed = d.timed,
-                    perSide = d.perSide,
+                    timed = d.type == ExerciseType.TIMED,
+                    perSide = d.type == ExerciseType.PER_SIDE,
                     modes = d.modes,
                     note = d.note.trim(),
                 ),
@@ -127,6 +178,9 @@ class ExerciseEditViewModel(
     }
 
     companion object {
+        const val MAX_SETS = 20
+        private const val KG_TO_LB = 2.20462
+
         val Factory = viewModelFactory {
             initializer { ExerciseEditViewModel(createSavedStateHandle(), container.repo, container.settings) }
         }

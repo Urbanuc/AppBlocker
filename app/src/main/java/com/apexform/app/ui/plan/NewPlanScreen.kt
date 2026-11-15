@@ -26,13 +26,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apexform.app.ui.components.ApexCard
 import com.apexform.app.ui.components.Gap
+import com.apexform.app.ui.components.SectionLabel
+import com.apexform.app.ui.onboarding.TemplateCards
 import com.apexform.app.ui.theme.ApexColors
 
-/** "New plan": start empty (templates and import are added to this screen in later steps). */
+/** "New plan": build your own, start from a template, or import one. */
 @Composable
 fun NewPlanScreen(
     onBack: () -> Unit,
     onCreated: (Long) -> Unit,
+    onImport: () -> Unit,
     vm: PlansViewModel = viewModel(factory = PlansViewModel.Factory),
 ) {
     var naming by rememberSaveable { mutableStateOf(false) }
@@ -58,6 +61,17 @@ fun NewPlanScreen(
                     fontSize = 14.sp,
                 )
             }
+            ApexCard(Modifier.fillMaxWidth(), onClick = onImport) {
+                Text("Import a plan", fontWeight = FontWeight.Black, fontSize = 20.sp)
+                Text(
+                    "Paste a share code or pick a plan file someone sent you.",
+                    color = ApexColors.TextDim,
+                    fontSize = 14.sp,
+                )
+            }
+            SectionLabel("Templates")
+            TemplateCards(onPick = { template -> vm.createFromTemplate(template, onCreated) })
+            Gap(8.dp)
         }
     }
 

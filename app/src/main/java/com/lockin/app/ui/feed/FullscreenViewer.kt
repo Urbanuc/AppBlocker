@@ -44,6 +44,7 @@ import com.lockin.app.lockIn
 import com.lockin.app.ui.common.CategoryDot
 import com.lockin.app.ui.common.RoundIconButton
 import com.lockin.app.ui.common.categoryColor
+import com.lockin.app.ui.common.displayCategory
 import com.lockin.app.ui.common.formatClock
 import com.lockin.app.ui.common.formatDateTime
 import com.lockin.app.ui.theme.BigNumberStyle
@@ -138,7 +139,7 @@ fun FullscreenViewer(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CategoryDot(categoryColor(session.category, categories))
                 Spacer(Modifier.size(8.dp))
-                Text(session.category, style = MaterialTheme.typography.titleMedium, color = Bone)
+                Text(displayCategory(session.category), style = MaterialTheme.typography.titleMedium, color = Bone)
                 Text(
                     "  ·  ${formatDateTime(session.startedAt)}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -160,7 +161,7 @@ fun FullscreenViewer(
             titleContentColor = Bone,
             textContentColor = Mist,
             title = { Text("Delete this session?", style = MaterialTheme.typography.headlineSmall) },
-            text = { Text("${formatClock(session.durationMs)} of ${session.category} and its video will be removed for good.") },
+            text = { Text("${formatClock(session.durationMs)} of ${displayCategory(session.category)} and its video will be removed for good.") },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete", color = Danger) }
             },

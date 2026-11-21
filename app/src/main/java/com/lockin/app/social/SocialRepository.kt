@@ -187,7 +187,7 @@ class SocialRepository(private val context: Context) {
         val me = uid ?: return
         val all = local.sessions.first()
         val cutoff = System.currentTimeMillis() - 60L * 24 * 3_600_000
-        for (session in all.filter { it.syncedAt == 0L && it.startedAt >= cutoff }) {
+        for (session in all.filter { it.syncedAt == 0L && it.startedAt >= cutoff && it.category.isNotBlank() }) {
             uploadSession(me, session, local)
             local.updateSession(session.copy(syncedAt = System.currentTimeMillis()))
         }

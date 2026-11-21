@@ -28,8 +28,8 @@ Also on Samsung: *Settings → Battery → Background usage limits* → make sur
 
 ## Using it
 
-**Session** - pick a category (long-press to delete one, **+ New** to add your own) and optionally a goal, then
-*Start session*. A 5-second get-ready countdown lets you frame yourself (tap the gold button to skip it).
+**Session** - optionally set a goal and pick the camera, then *Start session* (no subject needed up front). You choose the subject on the summary after you finish (long-press a subject to delete it, **+ New** to add your own); Save needs one.
+A 5-second get-ready countdown lets you frame yourself (tap the gold button to skip it).
 
 - A thin-serif timer counts up over the camera preview. Pause / resume / finish are at the bottom; the camera
   button switches front and back.

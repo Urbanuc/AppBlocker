@@ -93,7 +93,6 @@ class SessionService : LifecycleService() {
         val front = intent.getBooleanExtra(EXTRA_FRONT, false)
         LiveSession.state.value = LiveState(
             phase = Phase.COUNTDOWN,
-            category = intent.getStringExtra(EXTRA_CATEGORY).orEmpty().ifBlank { "Focus" },
             goalMs = intent.getLongExtra(EXTRA_GOAL_MS, 0L),
             countdown = COUNTDOWN_SECONDS,
             frontCamera = front,
@@ -412,14 +411,12 @@ class SessionService : LifecycleService() {
         private const val ACTION_SKIP_COUNTDOWN = "com.lockin.app.action.SKIP_COUNTDOWN"
         private const val ACTION_SWITCH_CAMERA = "com.lockin.app.action.SWITCH_CAMERA"
 
-        private const val EXTRA_CATEGORY = "category"
         private const val EXTRA_GOAL_MS = "goalMs"
         private const val EXTRA_FRONT = "front"
 
-        fun start(context: Context, category: String, goalMs: Long, front: Boolean) {
+        fun start(context: Context, goalMs: Long, front: Boolean) {
             val intent = Intent(context, SessionService::class.java)
                 .setAction(ACTION_START)
-                .putExtra(EXTRA_CATEGORY, category)
                 .putExtra(EXTRA_GOAL_MS, goalMs)
                 .putExtra(EXTRA_FRONT, front)
             ContextCompat.startForegroundService(context, intent)

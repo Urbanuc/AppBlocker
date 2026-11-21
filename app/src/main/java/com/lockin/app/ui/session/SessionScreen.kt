@@ -96,13 +96,9 @@ private fun SetupContent(vm: MainViewModel, error: String?) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val prefs = context.lockIn.prefs
-    val categories by vm.categories.collectAsStateWithLifecycle()
 
-    var selected by rememberSaveable { mutableStateOf(prefs.lastCategory) }
     var goalMin by rememberSaveable { mutableIntStateOf(prefs.lastGoalMin) }
     var front by rememberSaveable { mutableStateOf(prefs.lastFront) }
-    var showAdd by remember { mutableStateOf(false) }
-    var deleteTarget by remember { mutableStateOf<String?>(null) }
 
     // Re-check permissions every time we come back from a system dialog / settings screen.
     var tick by remember { mutableIntStateOf(0) }
@@ -111,15 +107,10 @@ private fun SetupContent(vm: MainViewModel, error: String?) {
     val notificationsOk = remember(tick) { hasNotificationPermission(context) }
     val batteryOk = remember(tick) { isIgnoringBatteryOptimizations(context) }
 
-    val category = selected?.takeIf { s -> categories.any { it.name == s } } ?: categories.firstOrNull()?.name
-
     val begin: () -> Unit = {
-        if (category != null) {
-            prefs.lastCategory = category
-            prefs.lastGoalMin = goalMin
-            prefs.lastFront = front
-            SessionService.start(context, category, goalMin * 60_000L, front)
-        }
+        prefs.lastGoalMin = goalMin
+        prefs.lastFront = front
+        SessionService.start(context, goalMin * 60_000L, front)
     }
 
     val startPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -155,30 +146,10 @@ private fun SetupContent(vm: MainViewModel, error: String?) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("LockIn", style = MaterialTheme.typography.displaySmall, color = Bone)
             Text(
-                "Film yourself working. Feel watched. Stay on task.",
+                "Film yourself working. You pick the subject when you finish.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Mist,
             )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionLabel("Category")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                categories.forEach { c ->
-                    GoldChip(
-                        label = c.name,
-                        selected = c.name == category,
-                        dotColor = Color(c.color),
-                        onLongClick = { deleteTarget = c.name },
-                        onClick = { selected = c.name },
-                    )
-                }
-                GoldChip(label = "+ New", selected = false, onClick = { showAdd = true })
-            }
-            Text("Long-press a category to delete it.", style = MaterialTheme.typography.bodySmall, color = Mist)
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -231,7 +202,6 @@ private fun SetupContent(vm: MainViewModel, error: String?) {
         GoldButton(
             text = "Start session",
             modifier = Modifier.fillMaxWidth(),
-            enabled = category != null,
         ) {
             if (cameraOk) {
                 begin()
@@ -249,54 +219,6 @@ private fun SetupContent(vm: MainViewModel, error: String?) {
             color = Mist,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-    }
-
-    if (showAdd) {
-        var name by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showAdd = false },
-            containerColor = Surface2,
-            titleContentColor = Bone,
-            title = { Text("New category", style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(20) },
-                    singleLine = true,
-                    placeholder = { Text("e.g. Physics") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    colors = fieldColors(),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = name.isNotBlank(),
-                    onClick = {
-                        vm.addCategory(name)
-                        selected = name.trim()
-                        showAdd = false
-                    },
-                ) { Text("Add", color = if (name.isNotBlank()) Gold else Mist) }
-            },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel", color = Mist) } },
-        )
-    }
-
-    deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            containerColor = Surface2,
-            titleContentColor = Bone,
-            textContentColor = Mist,
-            title = { Text("Delete \"$target\"?", style = MaterialTheme.typography.headlineSmall) },
-            text = { Text("Sessions already recorded under it are kept.") },
-            confirmButton = {
-                TextButton(onClick = { vm.deleteCategory(target); deleteTarget = null }) {
-                    Text("Delete", color = Danger)
-                }
-            },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel", color = Mist) } },
         )
     }
 }

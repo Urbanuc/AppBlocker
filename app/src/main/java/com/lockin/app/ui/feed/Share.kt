@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.lockin.app.data.SessionEntity
 import com.lockin.app.lockIn
+import com.lockin.app.ui.common.displayCategory
 import com.lockin.app.ui.common.formatClock
 
 /** Opens the Android share sheet with the MP4 (Instagram, WhatsApp, Messages, ...). */
@@ -17,7 +18,7 @@ fun shareSession(context: Context, session: SessionEntity) {
     }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val text = buildString {
-        append(formatClock(session.durationMs)).append(" of ").append(session.category)
+        append(formatClock(session.durationMs)).append(" of ").append(displayCategory(session.category))
         if (session.caption.isNotBlank()) append(" - ").append(session.caption)
     }
     val send = Intent(Intent.ACTION_SEND).apply {

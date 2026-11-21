@@ -28,6 +28,9 @@ fun formatDuration(ms: Long): String {
     }
 }
 
+/** Sessions saved before a subject was picked (or never) show up under this name. */
+fun displayCategory(name: String): String = name.ifBlank { "Uncategorized" }
+
 fun formatHours(ms: Long): String = String.format(Locale.US, "%.1fh", ms / 3_600_000.0)
 
 private val dateTimeFormat: DateTimeFormatter

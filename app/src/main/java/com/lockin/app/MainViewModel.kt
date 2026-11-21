@@ -60,10 +60,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Runs on the app scope so the write completes even if the screen goes away. */
-    fun saveCaption(sessionId: Long?, caption: String) {
+    fun saveSession(sessionId: Long?, category: String, caption: String) {
+        container.prefs.lastCategory = category
         if (sessionId == null) return
         container.appScope.launch {
-            repo.setCaption(sessionId, caption.trim())
+            repo.setDetails(sessionId, category, caption.trim())
             syncQuietly()
         }
     }

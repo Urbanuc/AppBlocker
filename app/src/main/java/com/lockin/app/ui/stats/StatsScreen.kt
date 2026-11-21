@@ -71,7 +71,7 @@ fun StatsScreen(vm: MainViewModel) {
     }
     // Include categories that were deleted but still have sessions.
     val chipNames = remember(categories, sessions) {
-        (categories.map { it.name } + sessions.map { it.category }).distinct()
+        (categories.map { it.name } + sessions.map { it.category }).filter { it.isNotBlank() }.distinct()
     }
 
     Column(

@@ -235,16 +235,15 @@ private fun TopBar(live: LiveState, categories: List<com.lockin.app.data.Categor
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.4f))
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CategoryDot(categoryColor(live.category, categories))
-            Spacer(Modifier.size(8.dp))
-            Text(live.category, style = MaterialTheme.typography.labelLarge, color = Bone)
+        // The subject is chosen after the session, so the left side only shows the goal (if any).
+        if (live.goalMs > 0) {
+            Text(
+                "Goal ${formatClock(live.goalMs)}",
+                style = MaterialTheme.typography.labelLarge,
+                color = Bone.copy(alpha = 0.85f),
+            )
+        } else {
+            Spacer(Modifier.size(1.dp))
         }
 
         val status = when (live.phase) {

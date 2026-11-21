@@ -28,11 +28,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lockin.app.MainViewModel
 import com.lockin.app.data.CategoryEntity
+import com.lockin.app.lockIn
 import com.lockin.app.session.LiveSession
 import com.lockin.app.session.LiveState
 import com.lockin.app.ui.common.CategoryDot
@@ -52,7 +54,11 @@ private const val CAPTION_MAX = 80
 
 @Composable
 fun SummaryContent(vm: MainViewModel, live: LiveState, categories: List<CategoryEntity>) {
+    val context = LocalContext.current
     var caption by rememberSaveable { mutableStateOf("") }
+    // Starts on the subject you used last time; one tap to change it.
+    var selected by rememberSaveable { mutableStateOf(context.lockIn.prefs.lastCategory) }
+    val subject = selected?.takeIf { s -> categories.any { it.name == s } }
     var confirmDiscard by remember { mutableStateOf(false) }
 
     val done = {
@@ -76,16 +82,7 @@ fun SummaryContent(vm: MainViewModel, live: LiveState, categories: List<Category
             color = Bone,
         )
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryDot(categoryColor(live.category, categories))
-            Spacer(Modifier.size(8.dp))
-            Text(live.category, style = MaterialTheme.typography.titleMedium, color = Bone)
-            Text(
-                "  ·  ${formatDateTime(live.startedAt)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Mist,
-            )
-        }
+        Text(formatDateTime(live.startedAt), style = MaterialTheme.typography.bodyMedium, color = Mist)
 
         if (live.goalMs > 0) {
             val reached = live.elapsedMs >= live.goalMs
@@ -111,6 +108,11 @@ fun SummaryContent(vm: MainViewModel, live: LiveState, categories: List<Category
         }
 
         Spacer(Modifier.height(20.dp))
+        SectionLabel("What did you work on?")
+        Spacer(Modifier.height(4.dp))
+        CategoryPicker(vm, categories, subject, onSelect = { selected = it })
+
+        Spacer(Modifier.height(20.dp))
         SectionLabel("Caption")
         OutlinedTextField(
             value = caption,
@@ -123,8 +125,12 @@ fun SummaryContent(vm: MainViewModel, live: LiveState, categories: List<Category
         )
 
         Spacer(Modifier.height(20.dp))
-        GoldButton("Save", Modifier.fillMaxWidth()) {
-            vm.saveCaption(live.finishedSessionId, caption)
+        GoldButton(
+            text = if (subject == null) "Pick a subject to save" else "Save",
+            modifier = Modifier.fillMaxWidth(),
+            enabled = subject != null,
+        ) {
+            vm.saveSession(live.finishedSessionId, subject.orEmpty(), caption)
             done()
         }
         TextButton(onClick = { confirmDiscard = true }, modifier = Modifier.fillMaxWidth()) {

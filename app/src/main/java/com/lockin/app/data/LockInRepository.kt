@@ -34,6 +34,9 @@ class LockInRepository(private val context: Context, private val db: AppDatabase
 
     suspend fun setCaption(id: Long, caption: String) = db.sessions().setCaption(id, caption)
 
+    suspend fun setDetails(id: Long, category: String, caption: String) =
+        db.sessions().setDetails(id, category, caption)
+
     suspend fun deleteSession(id: Long) {
         val session = db.sessions().get(id) ?: return
         fileOf(session.videoFile)?.delete()

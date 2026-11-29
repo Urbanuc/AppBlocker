@@ -23,6 +23,8 @@ import com.lockin.app.data.CategoryEntity
 import com.lockin.app.data.LockInRepository
 import com.lockin.app.data.Profile
 import com.lockin.app.data.SessionEntity
+import com.lockin.app.data.previewNameOf
+import kotlinx.coroutines.TimeoutCancellationException
 import com.lockin.app.ui.stats.mondayOf
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -197,6 +199,11 @@ class SocialRepository(private val context: Context) {
     suspend fun deleteRemoteSession(session: SessionEntity, local: LockInRepository, categories: List<CategoryEntity>) {
         val me = uid ?: return
         if (session.syncedAt == 0L) return
+        try {
+            net { sessionRef(me, session.startedAt.toString()).collection("preview").document("clip").delete().await() }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not remove the preview clip", e)
+        }
         net { sessionRef(me, session.startedAt.toString()).delete().await() }
         publishWeek(me, local.sessions.first().filter { it.id != session.id }, categories)
     }
@@ -213,7 +220,28 @@ class SocialRepository(private val context: Context) {
             jpegBytes(file, maxSide = 480, quality = 70)?.let { data["thumb"] = Blob.fromBytes(it) }
         }
         net { sessionRef(me, session.startedAt.toString()).set(data).await() }
+
+        // The short preview clip goes in its own document so the feed doesn't download it for every card.
+        val clip = session.videoFile?.let { local.fileOf(previewNameOf(it)) }
+            ?.takeIf { it.exists() && it.length() in 1..PREVIEW_MAX_BYTES }
+        if (clip != null) {
+            try {
+                net {
+                    sessionRef(me, session.startedAt.toString()).collection("preview").document("clip")
+                        .set(mapOf("video" to Blob.fromBytes(clip.readBytes()))).await()
+                }
+            } catch (e: FirebaseFirestoreException) {
+                Log.w(TAG, "Preview not uploaded (are the Firestore rules published?)", e)
+            } catch (e: TimeoutCancellationException) {
+                Log.w(TAG, "Preview upload timed out", e)
+            }
+        }
     }
+
+    /** The preview clip of a friend's session, or null if it has none. */
+    suspend fun loadPreview(session: RemoteSession): ByteArray? =
+        net { sessionRef(session.owner.uid, session.id).collection("preview").document("clip").get().await() }
+            .getBlob("video")?.toBytes()
 
     private suspend fun publishWeek(me: String, sessions: List<SessionEntity>, categories: List<CategoryEntity>) {
         val week = computeMyWeek(sessions, categories)
@@ -359,6 +387,7 @@ class SocialRepository(private val context: Context) {
     companion object {
         private const val TAG = "SocialRepository"
         private const val NET_TIMEOUT_MS = 20_000L
+        private const val PREVIEW_MAX_BYTES = 800_000L // a Firestore document may hold 1 MiB
         private const val FALLBACK_COLOR = 0xFF9AA5B8.toInt()
         private val USERNAME = Regex("[a-z0-9_]{3,20}")
 

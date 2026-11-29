@@ -24,7 +24,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.graphics.BitmapFactory
+import com.lockin.app.data.previewNameOf
 import java.io.File
+import java.util.Locale
 import kotlin.math.ceil
 
 /**
@@ -52,6 +55,7 @@ class SessionService : LifecycleService() {
     // Output of the current session.
     private var encoder: TimelapseEncoder? = null
     private var thumbFile: File? = null
+    private var previewDir: File? = null // tiny frames collected for the friends preview clip
 
     override fun onCreate() {
         super.onCreate()
@@ -75,6 +79,7 @@ class SessionService : LifecycleService() {
         engine.stop()
         encoder?.abort()
         encoder = null
+        previewDir?.deleteRecursively()
         releaseWakeLock()
         val phase = LiveSession.state.value.phase
         if (phase == Phase.COUNTDOWN || phase == Phase.RECORDING || phase == Phase.PAUSED) {
@@ -121,6 +126,7 @@ class SessionService : LifecycleService() {
         try {
             encoder = TimelapseEncoder(File(dir, "session_$stamp.mp4"), processor.width, processor.height)
             thumbFile = File(dir, "session_$stamp.jpg")
+            previewDir = File(cacheDir, "pv_$stamp").also { it.mkdirs() }
         } catch (t: Throwable) {
             Log.e(TAG, "Video encoder failed to start", t)
             fail("Couldn't start the video encoder on this phone.")
@@ -168,6 +174,8 @@ class SessionService : LifecycleService() {
 
     /** Stop during the get-ready countdown: nothing was recorded, so nothing is saved. */
     private fun cancelSession() {
+        previewDir?.deleteRecursively()
+        previewDir = null
         ticker?.cancel()
         engine.stop()
         encoder?.abort()
@@ -201,6 +209,9 @@ class SessionService : LifecycleService() {
         val enc = encoder
         encoder = null
         val videoOk = enc?.finish() ?: false
+        if (videoOk && enc != null) buildPreview(enc.file)
+        previewDir?.deleteRecursively()
+        previewDir = null
 
         val thumb = thumbFile
         var thumbName: String? = null
@@ -232,7 +243,38 @@ class SessionService : LifecycleService() {
         return id to videoOk
     }
 
+    /** About 5 s of the session (60 evenly spread frames, 160x288, ~12 fps) - small enough to live in Firestore. */
+    private fun buildPreview(videoFile: File) {
+        val dir = previewDir ?: return
+        val frames = dir.listFiles { f -> f.extension == "jpg" }?.sortedBy { it.name } ?: return
+        if (frames.size < 2) return
+        val out = File(videoFile.parentFile, previewNameOf(videoFile.name))
+        val count = minOf(frames.size, PREVIEW_FRAMES)
+        val encoder = try {
+            TimelapseEncoder(out, PREVIEW_W, PREVIEW_H, fps = PREVIEW_FPS, bitRate = PREVIEW_BITRATE)
+        } catch (t: Throwable) {
+            Log.w(TAG, "No preview encoder", t)
+            return
+        }
+        try {
+            val pixels = IntArray(PREVIEW_W * PREVIEW_H)
+            for (i in 0 until count) {
+                val index = (i.toLong() * (frames.size - 1) / (count - 1)).toInt()
+                val bitmap = BitmapFactory.decodeFile(frames[index].absolutePath) ?: continue
+                bitmap.getPixels(pixels, 0, PREVIEW_W, 0, 0, PREVIEW_W, PREVIEW_H)
+                bitmap.recycle()
+                encoder.encode(pixels)
+            }
+            encoder.finish()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Preview clip failed", t)
+            encoder.abort()
+        }
+    }
+
     private fun fail(message: String) {
+        previewDir?.deleteRecursively()
+        previewDir = null
         ticker?.cancel()
         engine.stop()
         encoder?.abort()
@@ -278,6 +320,13 @@ class SessionService : LifecycleService() {
         frameCount++
         val count = frameCount
         // A settled frame makes the best thumbnail: take one early, then refresh it after a minute.
+        previewDir?.let { dir ->
+            try {
+                processor.saveSmall(File(dir, String.format(Locale.US, "%06d.jpg", count)))
+            } catch (t: Throwable) {
+                Log.w(TAG, "Preview frame skipped", t)
+            }
+        }
         if (count == 3 || count == 30) {
             try {
                 thumbFile?.let { processor.saveThumbnail(it) }
@@ -401,6 +450,11 @@ class SessionService : LifecycleService() {
         private const val TAG = "SessionService"
 
         const val FRAME_INTERVAL_MS = 2_000L
+        private const val PREVIEW_W = 160
+        private const val PREVIEW_H = 288
+        private const val PREVIEW_FRAMES = 60
+        private const val PREVIEW_FPS = 12
+        private const val PREVIEW_BITRATE = 300_000
         const val COUNTDOWN_SECONDS = 5
         private const val WAKE_LOCK_TIMEOUT_MS = 12 * 60 * 60 * 1000L
 

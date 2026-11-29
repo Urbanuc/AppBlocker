@@ -20,6 +20,8 @@ class TimelapseEncoder(
     val file: File,
     private val width: Int,
     private val height: Int,
+    private val fps: Int = FPS,
+    private val bitRate: Int = BIT_RATE,
 ) {
     private val codec: MediaCodec
     private val muxer: MediaMuxer
@@ -35,8 +37,8 @@ class TimelapseEncoder(
     init {
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-            setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
-            setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
             setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
@@ -97,7 +99,7 @@ class TimelapseEncoder(
         muxerStarted = false
     }
 
-    private fun presentationTimeUs(index: Int): Long = index * 1_000_000L / FPS
+    private fun presentationTimeUs(index: Int): Long = index * 1_000_000L / fps
 
     private fun dequeueInputIndex(): Int {
         repeat(200) {

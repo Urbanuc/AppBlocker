@@ -49,6 +49,13 @@ class FrameProcessor(val width: Int = VIDEO_WIDTH, val height: Int = VIDEO_HEIGH
         if (small !== target) small.recycle()
     }
 
+    /** Saves the most recent frame as a tiny JPEG; the preview clip for friends is built from these. */
+    fun saveSmall(file: File, smallWidth: Int = 160, smallHeight: Int = 288, quality: Int = 60) {
+        val small = Bitmap.createScaledBitmap(target, smallWidth, smallHeight, true)
+        file.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+        if (small !== target) small.recycle()
+    }
+
     companion object {
         const val VIDEO_WIDTH = 720
         const val VIDEO_HEIGHT = 1280

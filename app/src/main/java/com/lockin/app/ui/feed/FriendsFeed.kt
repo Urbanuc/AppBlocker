@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
@@ -30,7 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,7 +81,22 @@ fun FriendsFeed(vm: FriendsViewModel, mode: Int, onMode: (Int) -> Unit) {
         if (state.stage == Stage.Ready && !state.busy) vm.refresh()
     }
 
+    val listState = rememberLazyListState()
+    // Like "Mine": only the card nearest the middle of the screen plays its preview.
+    val playingKey by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            val sessionKeys = state.feed.map { it.key }.toSet()
+            info.visibleItemsInfo
+                .filter { (it.key as? String) in sessionKeys }
+                .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - middle) }
+                ?.key as? String
+        }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -116,7 +136,7 @@ fun FriendsFeed(vm: FriendsViewModel, mode: Int, onMode: (Int) -> Unit) {
                 InfoBlock("Nothing yet", "When a friend finishes a session it shows up here. Add friends from the Friends tab.")
             }
             else -> items(state.feed, key = { it.key }) { session ->
-                RemoteSessionCard(session, state, vm)
+                RemoteSessionCard(session, state, vm, playing = session.key == playingKey)
             }
         }
     }
@@ -135,8 +155,12 @@ private fun InfoBlock(title: String, body: String) {
 }
 
 @Composable
-private fun RemoteSessionCard(session: RemoteSession, state: FriendsState, vm: FriendsViewModel) {
+private fun RemoteSessionCard(session: RemoteSession, state: FriendsState, vm: FriendsViewModel, playing: Boolean) {
     LaunchedEffect(session.key) { vm.loadKudos(session) }
+    var clip by remember(session.key) { mutableStateOf<java.io.File?>(null) }
+    LaunchedEffect(playing) {
+        if (playing && clip == null) clip = vm.previewFile(session)
+    }
     val givers = state.kudos[session.key].orEmpty()
     val gaveKudos = state.me?.uid?.let { it in givers } ?: false
     val thumb = rememberJpeg(session.thumb)
@@ -164,6 +188,9 @@ private fun RemoteSessionCard(session: RemoteSession, state: FriendsState, vm: F
         Box(Modifier.fillMaxWidth().aspectRatio(4f / 5f).background(Surface2)) {
             if (thumb != null) {
                 Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            clip?.let { file ->
+                if (playing) LoopingVideo(file = file, modifier = Modifier.fillMaxSize(), crop = true, muted = true)
             }
             Box(
                 Modifier

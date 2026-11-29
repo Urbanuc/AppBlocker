@@ -92,7 +92,9 @@ Tip: the Firebase console is much easier on a phone with Chrome → ⋮ → **De
 
 **What leaves your phone** - your profile (name, bio, tiny avatar), and for each finished session: category, start
 time, duration, goal, caption and a small 270×480 thumbnail stored *inside* the Firestore document, plus your weekly
-totals per category. **Videos never leave the phone**, and Firebase Storage is not used (it needs a paid plan).
+totals per category. The **full video never leaves the phone** (Firebase Storage needs a paid plan). Instead each session also uploads a tiny ~5-second **preview clip** (160x288, ~100-300 KB, stored in Firestore) that friends see playing in the Friends feed.
+
+**If you set Firebase up before preview clips existed:** open Firebase console → Firestore Database → **Rules**, paste the current [`firestore.rules`](firestore.rules) again and **Publish**. Without it friends only see the thumbnail.
 Only accepted friends can read your sessions (see the rules). Roughly: a session ≈ 1 write + ~15 KB, a refresh with
 10 friends ≈ 50-100 reads - far inside the free daily quota (50K reads, 20K writes).
 

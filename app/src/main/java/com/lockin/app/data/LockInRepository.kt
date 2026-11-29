@@ -4,6 +4,9 @@ import android.content.Context
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 
+/** The short preview clip that is shared with friends lives next to the full video. */
+fun previewNameOf(videoFile: String): String = videoFile.removeSuffix(".mp4") + "_preview.mp4"
+
 class LockInRepository(private val context: Context, private val db: AppDatabase) {
 
     val sessions: Flow<List<SessionEntity>> = db.sessions().observeAll()
@@ -41,6 +44,7 @@ class LockInRepository(private val context: Context, private val db: AppDatabase
         val session = db.sessions().get(id) ?: return
         fileOf(session.videoFile)?.delete()
         fileOf(session.thumbFile)?.delete()
+        session.videoFile?.let { fileOf(previewNameOf(it))?.delete() }
         db.sessions().delete(id)
     }
 }

@@ -16,7 +16,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 enum class Stage { NotConfigured, Loading, SignedOut, NeedsUsername, Ready }
 
@@ -249,6 +252,26 @@ class FriendsViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(kudos = it.kudos + (session.key to before)) }
                 report(e)
             }
+        }
+    }
+
+    // ---- preview clips ---------------------------------------------------------------------
+
+    /** Local file of a friend's preview clip (downloaded once, then cached), or null if there is none. */
+    suspend fun previewFile(session: RemoteSession): File? {
+        val repo = social ?: return null
+        val dir = File(container.cacheDir, "friend_previews").also { it.mkdirs() }
+        val file = File(dir, "${session.owner.uid}_${session.id}.mp4")
+        if (file.exists() && file.length() > 0) return file
+        return try {
+            val bytes = repo.loadPreview(session) ?: return null
+            withContext(Dispatchers.IO) { file.writeBytes(bytes) }
+            file
+        } catch (e: CancellationException) {
+            if (e is TimeoutCancellationException) null else throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Preview load failed", e)
+            null
         }
     }
 

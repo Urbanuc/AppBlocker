@@ -33,3 +33,7 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# The shared debug signing key is committed on purpose so every CI build
+# is signed the same way and can be installed as an update over the last one.
+!app/lockdown-debug.keystore

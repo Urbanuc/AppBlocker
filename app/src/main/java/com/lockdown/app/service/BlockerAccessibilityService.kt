@@ -239,6 +239,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     /** Marks the app as used up once today's time passes its limit. */
     private fun trackLimitUsage(pkg: String, state: LockdownState, now: Long) {
         val limit = BlockEngine.limitFor(state, pkg) ?: return
+        if (com.lockdown.app.engine.Schedule.limitsPaused()) return
         if (pkg in BlockEngine.exhaustedToday(state)) return
         val fresh = usagePkg == pkg && now - usageBaseAt in 0L..60_000L
         if (!fresh) {
@@ -260,7 +261,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (usagePkg != pkg) return
         }
         val used = usageBaseMs + (now - usageBaseAt)
-        if (used >= limit.minutesPerDay * 60_000L) LockdownStore.markExhausted(pkg)
+        if (used >= com.lockdown.app.engine.Schedule.minutesFor(limit) * 60_000L) LockdownStore.markExhausted(pkg)
     }
 
     private fun guardSettings(pkg: String, state: LockdownState, now: Long) {

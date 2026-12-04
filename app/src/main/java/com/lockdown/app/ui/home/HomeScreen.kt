@@ -208,7 +208,7 @@ private fun LimitsSummary(state: LockdownState, usage: Map<String, Long>?, onMan
         .map { limit ->
             val used = usage?.get(limit.packageName) ?: 0L
             val fraction = if (limit.packageName in exhausted) 1f
-            else (used.toFloat() / (limit.minutesPerDay * 60_000L)).coerceIn(0f, 1f)
+            else (used.toFloat() / (com.lockdown.app.engine.Schedule.minutesFor(limit) * 60_000L)).coerceIn(0f, 1f)
             Triple(limit, used, fraction)
         }
         .sortedByDescending { it.third }
@@ -217,6 +217,9 @@ private fun LimitsSummary(state: LockdownState, usage: Map<String, Long>?, onMan
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Today's limits", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = onManage) { Text("Manage") }
+        }
+        com.lockdown.app.engine.Schedule.todayNote()?.let { note ->
+            Text(note, style = MaterialTheme.typography.bodyMedium, color = LockdownColors.Unlock)
         }
         rows.forEach { (limit, used, fraction) ->
             val blocked = limit.packageName in exhausted
@@ -232,7 +235,7 @@ private fun LimitsSummary(state: LockdownState, usage: Map<String, Long>?, onMan
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            if (blocked) "Blocked" else "${formatDuration(used)} / ${limit.minutesPerDay}m",
+                            if (blocked) "Blocked" else "${formatDuration(used)} / ${com.lockdown.app.engine.Schedule.minutesFor(limit)}m",
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (blocked) LockdownColors.Danger else MaterialTheme.colorScheme.onSurfaceVariant,
                         )

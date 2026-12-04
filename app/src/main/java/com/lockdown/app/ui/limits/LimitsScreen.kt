@@ -89,8 +89,12 @@ fun LimitsScreen(state: LockdownState) {
     ) {
         item {
             Text("Daily limits", style = MaterialTheme.typography.headlineMedium)
+            com.lockdown.app.engine.Schedule.todayNote()?.let { note ->
+                Text(note, style = MaterialTheme.typography.titleSmall, color = LockdownColors.Unlock)
+            }
             Text(
-                "When an app's time is used up, it stays blocked until midnight.",
+                "When an app's time is used up, it stays blocked until midnight. " +
+                    "Friday from 14:00 limits are off; on weekends you get 30% more.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -179,7 +183,9 @@ fun LimitsScreen(state: LockdownState) {
 @Composable
 private fun LimitRow(limit: AppLimit, usedMillis: Long, exhausted: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
-    val limitMillis = limit.minutesPerDay * 60_000L
+    val todayMinutes = com.lockdown.app.engine.Schedule.minutesFor(limit)
+    val paused = com.lockdown.app.engine.Schedule.limitsPaused()
+    val limitMillis = todayMinutes * 60_000L
     val fraction = if (exhausted) 1f else (usedMillis.toFloat() / limitMillis).coerceIn(0f, 1f)
     val barColor = when {
         exhausted -> LockdownColors.Danger
@@ -198,7 +204,8 @@ private fun LimitRow(limit: AppLimit, usedMillis: Long, exhausted: Boolean, onCl
                 Column(Modifier.weight(1f)) {
                     Text(AppInfoCache.label(context, limit.packageName), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "${formatDuration(usedMillis)} of ${limit.minutesPerDay} min today",
+                        if (paused) "${formatDuration(usedMillis)} today · no limit this afternoon"
+                        else "${formatDuration(usedMillis)} of $todayMinutes min today",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

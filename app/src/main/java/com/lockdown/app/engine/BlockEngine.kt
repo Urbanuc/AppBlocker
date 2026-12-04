@@ -18,8 +18,9 @@ object BlockEngine {
     fun sessionActive(state: LockdownState, now: Long): Boolean =
         state.session?.let { it.phaseAt(now).kind != PhaseKind.DONE } ?: false
 
+    /** Apps whose limit ran out today. Empty on Friday afternoon, when limits are off. */
     fun exhaustedToday(state: LockdownState, today: String = Day.today()): List<String> =
-        if (state.exhaustedDay == today) state.exhaustedPackages else emptyList()
+        if (state.exhaustedDay == today && !Schedule.limitsPaused()) state.exhaustedPackages else emptyList()
 
     fun limitFor(state: LockdownState, packageName: String): AppLimit? =
         state.limits.firstOrNull { it.packageName == packageName && it.minutesPerDay > 0 }
@@ -84,7 +85,7 @@ object BlockEngine {
         }
 
         if (packageName in exhaustedToday(state)) {
-            val minutes = limitFor(state, packageName)?.minutesPerDay
+            val minutes = limitFor(state, packageName)?.let { Schedule.minutesFor(it) }
             return BlockDecision(
                 kind = BlockKind.LIMIT,
                 packageName = packageName,

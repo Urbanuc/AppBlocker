@@ -239,7 +239,13 @@ object LockdownStore {
             val limits = s.limits.filter { it.createdAt < end }
             if (limits.isNotEmpty()) {
                 val times = UsageRepository.foregroundTimes(context, start, end)
-                results[day.toString()] = limits.all { (times[it.packageName] ?: 0L) < it.minutesPerDay * 60_000L }
+                // Friday: only the time before 14:00 counts, limits are off after that.
+                val judged = if (day.dayOfWeek == java.time.DayOfWeek.FRIDAY) {
+                    UsageRepository.foregroundTimes(context, start, start + com.lockdown.app.engine.Schedule.FRIDAY_FREE_FROM_HOUR * 3_600_000L)
+                } else times
+                results[day.toString()] = limits.all {
+                    (judged[it.packageName] ?: 0L) < com.lockdown.app.engine.Schedule.minutesFor(it, day) * 60_000L
+                }
             }
             day = day.plusDays(1)
         }

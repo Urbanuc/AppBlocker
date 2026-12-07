@@ -75,8 +75,8 @@ class LibraryViewModel(
             val custom = CustomExercise(
                 name = clean,
                 cue = cue.trim().take(200),
-                timed = type == ExerciseType.TIMED,
-                perSide = type == ExerciseType.PER_SIDE,
+                timed = type.timed,
+                perSide = type.perSide,
             )
             val known = repo.getCustomExercises().any { it.name.equals(clean, ignoreCase = true) }
             if (saveToLibrary && !known) repo.addCustomExercise(custom)

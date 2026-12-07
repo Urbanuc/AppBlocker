@@ -70,6 +70,7 @@ class PlansTest {
             repo.finishSession(id)
         }
 
+        waitFor("Plan")
         rule.onNodeWithText("Plan").performClick()
         waitFor("Luka's Plan")
         rule.onNodeWithText("ACTIVE").assertExists()
@@ -91,7 +92,7 @@ class PlansTest {
         rule.onNodeWithContentDescription("Options for Luka's Plan").performScrollTo().performClick()
         rule.onNodeWithText("Duplicate").performClick()
         waitFor("Luka's Plan copy")
-        assertEquals(26, runBlocking { repo.getExercises().size })
+        assertEquals(13 + 13 + 14, runBlocking { repo.getExercises().size })
 
         // Rename the copy.
         rule.onNodeWithContentDescription("Options for Luka's Plan copy").performScrollTo().performClick()
@@ -108,6 +109,7 @@ class PlansTest {
         assertEquals(1, runBlocking { repo.getPlans().count { it.active } })
         rule.onNodeWithText("Today").performClick()
         waitFor("Summer plan", substring = true)
+        waitFor("Plan")
         rule.onNodeWithText("Plan").performClick()
         waitFor("Summer plan")
 
@@ -116,14 +118,17 @@ class PlansTest {
         rule.onNodeWithText("Delete").performClick()
         waitFor("Delete Summer plan?")
         rule.onNodeWithText("Cancel").performClick()
-        assertEquals(3, runBlocking { repo.getPlans().size })
+        assertEquals(4, runBlocking { repo.getPlans().size })
         rule.onNodeWithContentDescription("Options for Summer plan").performScrollTo().performClick()
         rule.onNodeWithText("Delete").performClick()
         waitFor("Delete Summer plan?")
         rule.onNodeWithText("Delete").performClick()
-        rule.waitUntil(15_000) { runBlocking { repo.getPlans().size } == 2 }
-        assertEquals("Luka's Plan", runBlocking { repo.getActivePlan()!!.name })
-        assertEquals(13, runBlocking { repo.getExercises().size })
+        rule.waitUntil(15_000) { runBlocking { repo.getPlans().size } == 3 }
+        // The oldest remaining plan takes over: in this test the built-in Ski Legs (seeded when the
+        // database was created); on an upgraded install Luka's Plan is older.
+        assertEquals(runBlocking { repo.getPlans().first().id }, runBlocking { repo.getActivePlan()!!.id })
+        assertEquals(1, runBlocking { repo.getPlans().count { it.active } })
+        assertEquals(13 + 14, runBlocking { repo.getExercises().size })
 
         // History is untouched and still knows its plan.
         val sessions = runBlocking { repo.getFinishedSessions() }

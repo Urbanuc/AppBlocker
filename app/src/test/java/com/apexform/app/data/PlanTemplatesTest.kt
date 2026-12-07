@@ -14,7 +14,7 @@ class PlanTemplatesTest {
     fun `all requested templates exist with the right number of training days`() {
         val daysPerWeek = PlanTemplates.all.associate { it.key to it.spec.trainingDays().size }
         assertEquals(
-            mapOf("beginner" to 3, "ppl3" to 3, "ppl6" to 6, "upperlower" to 4, "calisthenics" to 3, "luka" to 4, "empty" to 0),
+            mapOf("beginner" to 3, "ppl3" to 3, "ppl6" to 6, "upperlower" to 4, "calisthenics" to 3, "skilegs" to 2, "luka" to 4, "empty" to 0),
             daysPerWeek,
         )
         assertEquals("Luka's Push/Pull", PlanTemplates.luka.title)
@@ -44,7 +44,8 @@ class PlanTemplatesTest {
     @Test
     fun `template exercises come from the library with its type and cue`() {
         val library = ExerciseLibrary.all.associateBy { it.name }
-        PlanTemplates.all.filter { it.key != "luka" }.flatMap { it.spec.days }.flatMap { it.exercises }.forEach { e ->
+        // Luka's and Ski Legs use their own names and tips, written for those plans.
+        PlanTemplates.all.filter { it.key != "luka" && it.key != "skilegs" }.flatMap { it.spec.days }.flatMap { it.exercises }.forEach { e ->
             val entry = library[e.name]
             assertNotNull(e.name, entry)
             assertEquals(e.name, entry!!.type, e.type)

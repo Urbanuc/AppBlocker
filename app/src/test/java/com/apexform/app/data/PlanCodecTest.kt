@@ -216,7 +216,7 @@ class PlanCodecTest {
             // The copy is its own plan: not active, not tied to the template.
             assertEquals(luka, repo.getActivePlan()!!.id)
             assertEquals(null, repo.getPlan(copy)!!.templateKey)
-            assertEquals(26, repo.getExercises().size)
+            assertEquals(14 + 13 + 13, repo.getExercises().size)
         } finally {
             db.close()
             context.deleteDatabase("codec-test.db")

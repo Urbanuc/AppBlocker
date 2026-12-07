@@ -34,11 +34,7 @@ fun CustomExercise.toLibrary() = LibraryExercise(
     cue = cue,
     category = ExerciseLibrary.CUSTOM,
     equipment = "",
-    type = when {
-        timed -> ExerciseType.TIMED
-        perSide -> ExerciseType.PER_SIDE
-        else -> ExerciseType.REPS
-    },
+    type = ExerciseType.of(timed, perSide),
     start = if (timed) 20 else 10,
     custom = this,
 )
@@ -59,6 +55,7 @@ object ExerciseLibrary {
     private val BAR = LibraryExercise.BAR
     private val SIDE = ExerciseType.PER_SIDE
     private val HOLD = ExerciseType.TIMED
+    private val HOLD_SIDE = ExerciseType.TIMED_PER_SIDE
 
     val all: List<LibraryExercise> = listOf(
         // ---- Push ----
@@ -117,10 +114,20 @@ object ExerciseLibrary {
         LibraryExercise("Dumbbell Romanian Deadlift", "Soft knees, push the hips back", LEGS, D, start = 12),
         LibraryExercise("Dumbbell Lunges", "Dumbbells at your sides", LEGS, D, SIDE, start = 8),
         LibraryExercise("Dumbbell Calf Raises", "Slow down, quick up", LEGS, D, start = 15),
+        LibraryExercise("Single-leg Romanian Deadlift", "Flat back, standing knee slightly bent", LEGS, type = SIDE, start = 8),
+        LibraryExercise("Lateral Lunge", "Sit back into the bent leg, other leg straight, feet flat", LEGS, type = SIDE, start = 8),
+        LibraryExercise("Nordic Hamstring Curl", "Feet hooked, lower as slowly as you can, catch with your hands", LEGS, start = 5),
+        LibraryExercise("Single-leg Calf Raise", "2 s up, 3 s down, hold a wall for balance", LEGS, type = SIDE, start = 12),
+        LibraryExercise("Tibialis Raise", "Back against a wall, lift toes toward shins", LEGS, start = 15),
+        LibraryExercise("Skater Jumps", "Land softly on a bent knee and hold 1 s", LEGS, type = SIDE, start = 8),
+        LibraryExercise("Line Hops", "Quick, light hops side to side, feet together", LEGS, type = HOLD, start = 20),
+        LibraryExercise("Single-leg Balance", "On a folded towel; eyes closed to make it harder", LEGS, type = HOLD_SIDE, start = 30),
+        LibraryExercise("Y-balance Reach", "Reach forward, to the side and behind, light toe tap", LEGS, type = SIDE, start = 6),
 
         // ---- Core ----
         LibraryExercise("Plank", "Forearms, squeeze glutes, no sagging", CORE, type = HOLD, start = 30),
-        LibraryExercise("Side Plank", "Hips high, one line head to feet", CORE, type = HOLD, start = 20),
+        LibraryExercise("Side Plank", "Hips high, one line head to feet", CORE, type = HOLD_SIDE, start = 20),
+        LibraryExercise("Copenhagen Plank", "Top leg on a bench, start with the knee on it, hips up", CORE, type = HOLD_SIDE, start = 20),
         LibraryExercise("Hollow Hold", "Lower back pressed into the floor", CORE, type = HOLD, start = 20),
         LibraryExercise("L-sit", "On bars or the floor, legs straight", CORE, type = HOLD, start = 10),
         LibraryExercise("Crunches", "Ribs to hips, neck relaxed", CORE, start = 15),

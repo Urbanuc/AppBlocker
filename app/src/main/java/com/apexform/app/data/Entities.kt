@@ -22,6 +22,10 @@ data class Plan(
     /** Labels of rest days: 7 entries (Mon … Sun) separated by '|'. A blank entry means plain "Rest". */
     val restLabels: String = "",
     val createdAt: Long = 0,
+    /** Safety card shown before every workout of this plan, one rule per line. Empty = none. */
+    val safetyNote: String = "",
+    /** The user ticked "don't show again" on the safety card. */
+    val safetyDismissed: Boolean = false,
 )
 
 /** A workout day of a plan (e.g. Push), assigned to zero or more weekdays. */
@@ -121,6 +125,12 @@ data class SetLog(
     val loggedAt: Long,
     /** Weight used for this set, if the plan had one. */
     val weightKg: Double? = null,
+    /**
+     * Per-side sets record both sides; [actual] is then the weaker side, which is what the
+     * target and the progress charts compare against. Null for other sets and older logs.
+     */
+    val leftActual: Int? = null,
+    val rightActual: Int? = null,
 )
 
 // ---- Small helpers on the models -------------------------------------------------------------
@@ -147,14 +157,24 @@ fun Exercise.targetsLabel(): String {
     return base + (if (estimated) "*" else "") + (if (perSide) " per side" else "")
 }
 
-enum class ExerciseType(val label: String) { REPS("Reps"), TIMED("Timed hold"), PER_SIDE("Reps per side") }
+enum class ExerciseType(val label: String, val timed: Boolean, val perSide: Boolean) {
+    REPS("Reps", timed = false, perSide = false),
+    PER_SIDE("Reps per side", timed = false, perSide = true),
+    TIMED("Timed hold", timed = true, perSide = false),
+    TIMED_PER_SIDE("Timed per side", timed = true, perSide = true),
+    ;
+
+    companion object {
+        fun of(timed: Boolean, perSide: Boolean): ExerciseType = entries.first { it.timed == timed && it.perSide == perSide }
+    }
+}
 
 val Exercise.type: ExerciseType
-    get() = when {
-        timed -> ExerciseType.TIMED
-        perSide -> ExerciseType.PER_SIDE
-        else -> ExerciseType.REPS
-    }
+    get() = ExerciseType.of(timed, perSide)
+
+/** "L 8 · R 7" for a per-side log, otherwise just the number. */
+fun SetLog.resultLabel(): String =
+    if (leftActual != null && rightActual != null) "L $leftActual · R $rightActual" else "$actual"
 
 /** Weight of one set: its own entry in [Exercise.setWeights], else the exercise weight, else none. */
 fun Exercise.weightFor(setIndex: Int): Double? =
@@ -167,6 +187,9 @@ fun Exercise.hasSetWeights(): Boolean = setWeights.split(',').any { it.trim().to
 fun Plan.warmUpItems(firstExercise: String?): List<String> =
     warmUp.lines().map { it.trim() }.filter { it.isNotEmpty() }
         .map { it.replace("{first}", firstExercise ?: "the first exercise") }
+
+/** Safety rules of a plan, one per line; empty when it has none. */
+fun Plan.safetyLines(): List<String> = safetyNote.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
 /** Label for a weekday (ISO, Mon = 1) without a workout. */
 fun Plan.restLabel(weekday: Int): String =

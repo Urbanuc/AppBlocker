@@ -198,6 +198,13 @@ object PlanTemplates {
         spec = DefaultPlan.spec,
     )
 
+    val skiLegs = PlanTemplate(
+        key = SkiLegsPlan.KEY,
+        title = "Ski Legs",
+        summary = "2 days · strength Wed, explosiveness + stability Sat · legs only, ski-season prep",
+        spec = SkiLegsPlan.spec,
+    )
+
     val empty = PlanTemplate(
         key = "empty",
         title = "Empty plan",
@@ -206,7 +213,7 @@ object PlanTemplates {
     )
 
     /** In the order they are offered. */
-    val all: List<PlanTemplate> = listOf(beginner, ppl3, ppl6, upperLower, calisthenics, luka, empty)
+    val all: List<PlanTemplate> = listOf(beginner, ppl3, ppl6, upperLower, calisthenics, skiLegs, luka, empty)
 
     /** Templates a plan can be reset to. The empty plan has no original worth restoring. */
     fun byKey(key: String?): PlanTemplate? = all.firstOrNull { it.key == key && it.key != empty.key }

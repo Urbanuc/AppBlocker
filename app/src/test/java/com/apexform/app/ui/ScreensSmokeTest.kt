@@ -147,6 +147,7 @@ class ScreensSmokeTest {
         }
 
         // Plans → Luka's Plan → Push → edit Dips: add a fifth set and save.
+        waitFor("Plan")
         rule.onNodeWithText("Plan").performClick()
         waitFor("Luka's Plan")
         rule.onNodeWithText("Luka's Plan").performClick()

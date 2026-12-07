@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apexform.app.data.ExerciseType
 import com.apexform.app.ui.components.ApexCard
+import com.apexform.app.ui.components.HowToButton
 import com.apexform.app.ui.components.BigButton
 import com.apexform.app.ui.components.Gap
 import com.apexform.app.ui.components.SectionLabel
@@ -82,7 +83,8 @@ fun ExerciseEditScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Field("Name", d.name) { v -> vm.edit { it.copy(name = v) } }
-            Field("Cue", d.cue, placeholder = "Short form reminder") { v -> vm.edit { it.copy(cue = v) } }
+            Field("Tip", d.cue, placeholder = "Short form reminder, shown during the workout") { v -> vm.edit { it.copy(cue = v) } }
+            HowToButton(d.name)
 
             SectionLabel("Type")
             TypeSelector(d.type, onSelect = vm::setType)
@@ -90,7 +92,8 @@ fun ExerciseEditScreen(
                 when (d.type) {
                     ExerciseType.REPS -> "Count reps for every set."
                     ExerciseType.TIMED -> "Targets are seconds; each set runs its own countdown."
-                    ExerciseType.PER_SIDE -> "Targets are reps for each side: do left and right, then log the set."
+                    ExerciseType.PER_SIDE -> "Targets are reps for each side: count the left, then the right, in the same set."
+                    ExerciseType.TIMED_PER_SIDE -> "Targets are seconds for each side: a countdown for the left, then one for the right."
                 },
                 color = ApexColors.TextDim,
                 fontSize = 13.sp,
@@ -99,7 +102,7 @@ fun ExerciseEditScreen(
 
             MaxHelper(d, vm)
 
-            SectionLabel("Sets – target $unit for each")
+            SectionLabel("Sets – target ${if (d.timed) "seconds" else "reps"} for each" + if (d.type.perSide) ", per side" else "")
             d.targets.forEachIndexed { i, target ->
                 ApexCard(Modifier.fillMaxWidth(), padding = 10.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

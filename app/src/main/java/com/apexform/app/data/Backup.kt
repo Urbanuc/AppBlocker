@@ -77,11 +77,13 @@ class Backup(private val repo: WorkoutRepository, private val settings: Settings
         .put("id", p.id).put("name", p.name).put("note", p.note).put("active", p.active)
         .put("templateKey", p.templateKey ?: JSONObject.NULL).put("warmUp", p.warmUp)
         .put("restLabels", p.restLabels).put("createdAt", p.createdAt)
+        .put("safetyNote", p.safetyNote).put("safetyDismissed", p.safetyDismissed)
 
     private fun planFromJson(o: JSONObject) = Plan(
         id = o.getLong("id"), name = o.getString("name"), note = o.optString("note"),
         active = o.optBoolean("active"), templateKey = if (o.isNull("templateKey")) null else o.getString("templateKey"),
         warmUp = o.optString("warmUp"), restLabels = o.optString("restLabels"), createdAt = o.optLong("createdAt"),
+        safetyNote = o.optString("safetyNote"), safetyDismissed = o.optBoolean("safetyDismissed"),
     )
 
     private fun customToJson(c: CustomExercise) = JSONObject()
@@ -138,15 +140,18 @@ class Backup(private val repo: WorkoutRepository, private val settings: Settings
         .put("exerciseName", l.exerciseName).put("setIndex", l.setIndex).put("target", l.target)
         .put("actual", l.actual).put("timed", l.timed).put("perSide", l.perSide).put("loggedAt", l.loggedAt)
         .put("weightKg", l.weightKg ?: JSONObject.NULL)
+        .put("leftActual", l.leftActual ?: JSONObject.NULL).put("rightActual", l.rightActual ?: JSONObject.NULL)
 
     private fun logFromJson(o: JSONObject) = SetLog(
         id = o.getLong("id"), sessionId = o.getLong("sessionId"), exerciseId = o.getLong("exerciseId"),
         exerciseName = o.getString("exerciseName"), setIndex = o.getInt("setIndex"), target = o.getInt("target"),
         actual = o.getInt("actual"), timed = o.optBoolean("timed"), perSide = o.optBoolean("perSide"),
         loggedAt = o.getLong("loggedAt"), weightKg = if (o.isNull("weightKg")) null else o.getDouble("weightKg"),
+        leftActual = if (o.isNull("leftActual")) null else o.optInt("leftActual"),
+        rightActual = if (o.isNull("rightActual")) null else o.optInt("rightActual"),
     )
 
     private companion object {
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }

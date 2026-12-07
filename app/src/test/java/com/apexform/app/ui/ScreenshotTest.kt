@@ -62,6 +62,54 @@ class ScreenshotTest {
     }
 
     @Test
+    fun ski_legs() {
+        TestPlans.installLukasPlan()
+        kotlinx.coroutines.runBlocking {
+            val repo = app.container.repo
+            val ski = repo.getPlans().single { it.templateKey == "skilegs" }
+            repo.setActivePlan(ski.id)
+            val dayB = repo.getDaysOfPlan(ski.id).single { it.name.startsWith("Day B") }
+            repo.assignWeekday(ski.id, java.time.LocalDate.now().dayOfWeek.value, dayB.id)
+        }
+        waitFor("Start workout")
+        shot("30-ski-today")
+        rule.onNodeWithText("Start workout").performClick()
+        waitFor("Train safe")
+        shot("31-ski-safety")
+        rule.onNodeWithText("Got it").performClick()
+        waitFor("Warm-up")
+        shot("32-ski-warmup")
+        rule.onNodeWithText("Skip warm-up").performClick()
+        waitFor("Left done")
+        shot("33-ski-left")
+        rule.onNodeWithText("Left done").performClick()
+        waitFor("Right done")
+        shot("34-ski-right")
+        // Timed per side: skip to the balance exercise and catch the hold screen.
+        listOf("Skater jumps", "Squat jumps", "Line hops (side to side)").forEach { name ->
+            waitFor(name)
+            rule.onNodeWithContentDescription("More").performClick()
+            rule.onNodeWithText("Skip rest of this exercise").performClick()
+        }
+        waitFor("Start 30 s · left, right")
+        shot("35-ski-timed-side")
+        rule.onNodeWithContentDescription("Leave workout").performClick()
+        rule.onNodeWithText("Discard workout").performClick()
+        waitFor("Plan")
+        rule.onNodeWithText("Plan").performClick()
+        waitFor("Ski Legs")
+        rule.onNodeWithText("Ski Legs").performClick()
+        waitFor("Add workout day")
+        shot("36-ski-plan")
+        rule.onAllNodes(hasText("Day B – Explosiveness + Stability"))[0].performClick()
+        waitFor("Add exercise")
+        rule.onNodeWithText("Copenhagen plank").performScrollTo().performClick()
+        waitFor("Edit exercise")
+        waitFor("Set 1")
+        shot("37-ski-editor")
+    }
+
+    @Test
     fun workout() {
         TestPlans.installLukasPlan()
         kotlinx.coroutines.runBlocking {

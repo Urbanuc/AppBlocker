@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.apexform.app.container
 import com.apexform.app.data.Exercise
 import com.apexform.app.data.Plan
+import com.apexform.app.data.safetyLines
 import com.apexform.app.data.warmUpItems
 import com.apexform.app.data.Session
 import com.apexform.app.data.SetLog
@@ -37,7 +38,10 @@ import kotlinx.coroutines.launch
 /** One set of one exercise, in workout order. */
 typealias StepUi = WorkoutStep
 
-enum class Phase { LOADING, WARMUP, SET, HOLD, REST, SUMMARY, GONE }
+enum class Phase { LOADING, SAFETY, WARMUP, SET, HOLD, REST, SUMMARY, GONE }
+
+/** Which side a per-side set is at. */
+enum class Side(val label: String) { LEFT("Left"), RIGHT("Right") }
 
 data class SummaryUi(
     val sets: Int,
@@ -64,6 +68,12 @@ data class WorkoutUi(
     val askNotifications: Boolean = false,
     /** Warm-up checklist of the plan this workout belongs to. */
     val warmUp: List<String> = emptyList(),
+    /** Safety card of the plan; shown before anything is logged unless hidden for good. */
+    val safety: List<String> = emptyList(),
+    /** Per-side set on screen: the side being counted (or held), null for other sets. */
+    val side: Side? = null,
+    /** Per-side set: the left result once it is in, while the right side is being counted. */
+    val leftValue: Int? = null,
 ) {
     val step: StepUi? get() = steps.getOrNull(viewIdx)
     val editingPast: Boolean get() = viewIdx < nextIdx
@@ -89,6 +99,10 @@ class WorkoutViewModel(
     private data class Local(
         val viewOverride: Int? = null,
         val repsOverride: Int? = null,
+        /** Left result of the per-side set on screen (reps or seconds held), once it is in. */
+        val leftValue: Int? = null,
+        /** Safety card answered in this workout. */
+        val safetyDone: Boolean = false,
         val lowerSuggestion: Suggestion? = null,
         val summarySuggestions: List<Suggestion>? = null,
         val gone: Boolean = false,
@@ -108,8 +122,17 @@ class WorkoutViewModel(
         val nextIdx = steps.indexOfFirst { it.log == null }.let { if (it < 0) steps.size else it }
         val viewIdx = (l.viewOverride ?: nextIdx).coerceIn(0, (steps.size - 1).coerceAtLeast(0))
         val step = steps.getOrNull(viewIdx)
+        val plan = d.plans.firstOrNull { it.id == session.planId }
+        val safety = plan?.takeIf { !it.safetyDismissed }?.safetyLines().orEmpty()
+        val side = when {
+            step == null || !step.exercise.perSide -> null
+            l.leftValue == null -> Side.LEFT
+            else -> Side.RIGHT
+        }
         val phase = when {
             session.finishedAt != null -> Phase.SUMMARY
+            // At the start of the workout only: nothing logged yet and not answered in this workout.
+            safety.isNotEmpty() && !l.safetyDone && d.logs.isEmpty() && timer == null -> Phase.SAFETY
             !session.warmupDone -> Phase.WARMUP
             l.viewOverride != null && viewIdx < nextIdx -> Phase.SET
             timer?.kind == TimerKind.REST -> Phase.REST
@@ -122,7 +145,11 @@ class WorkoutViewModel(
             steps = steps,
             viewIdx = viewIdx,
             nextIdx = nextIdx,
-            reps = l.repsOverride ?: step?.log?.actual ?: step?.target ?: 0,
+            reps = l.repsOverride ?: when (side) {
+                Side.LEFT -> step?.log?.let { it.leftActual ?: it.actual }
+                Side.RIGHT -> step?.log?.let { it.rightActual ?: it.actual }
+                null -> step?.log?.actual
+            } ?: step?.target ?: 0,
             timer = timer,
             lowerSuggestion = l.lowerSuggestion,
             summary = session.finishedAt?.let { end ->
@@ -136,8 +163,10 @@ class WorkoutViewModel(
             },
             useLb = s.useLb,
             askNotifications = !s.askedNotifications,
-            warmUp = d.plans.firstOrNull { it.id == session.planId }
-                ?.warmUpItems(steps.firstOrNull()?.exercise?.name).orEmpty(),
+            warmUp = plan?.warmUpItems(steps.firstOrNull()?.exercise?.name).orEmpty(),
+            safety = safety,
+            side = side,
+            leftValue = l.leftValue,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, WorkoutUi())
 
@@ -146,10 +175,11 @@ class WorkoutViewModel(
         viewModelScope.launch {
             RestTimer.finished.collect { st ->
                 when (st.kind) {
-                    TimerKind.PREP -> currentStep()?.let {
-                        RestTimer.start(TimerKind.HOLD, local.value.repsOverride ?: it.target, it.exercise.name)
+                    TimerKind.PREP -> currentStep()?.let { step ->
+                        val side = if (!step.exercise.perSide) "" else if (local.value.leftValue == null) " · left" else " · right"
+                        RestTimer.start(TimerKind.HOLD, local.value.repsOverride ?: step.target, step.exercise.name + side)
                     }
-                    TimerKind.HOLD -> currentStep()?.let { logAndAdvance(it, (st.totalMs / 1000).toInt()) }
+                    TimerKind.HOLD -> currentStep()?.let { holdEnded(it, (st.totalMs / 1000).toInt()) }
                     TimerKind.REST -> Unit
                 }
             }
@@ -182,57 +212,103 @@ class WorkoutViewModel(
     fun show(index: Int) {
         val s = ui.value
         if (index !in 0..s.nextIdx || index >= s.steps.size) return
-        local.update { it.copy(viewOverride = index.takeIf { i -> i < s.nextIdx }, repsOverride = null) }
+        local.update { it.copy(viewOverride = index.takeIf { i -> i < s.nextIdx }, repsOverride = null, leftValue = null) }
     }
+
+    /** On the right side of a per-side set: go back and change the left result. */
+    fun backToLeft() = local.update { it.copy(repsOverride = it.leftValue, leftValue = null) }
 
     fun previous() = show(ui.value.viewIdx - 1)
     fun next() = show(ui.value.viewIdx + 1)
 
     // ---- Logging -----------------------------------------------------------------------------
 
+    /** Closes the safety card; with [hideForGood] it is not shown again for this plan. */
+    fun acknowledgeSafety(hideForGood: Boolean) {
+        local.update { it.copy(safetyDone = true) }
+        val planId = ui.value.session?.planId ?: return
+        if (hideForGood) viewModelScope.launch { repo.dismissSafety(planId) }
+    }
+
     fun completeWarmup() {
         val session = ui.value.session ?: return
         viewModelScope.launch { repo.updateSession(session.copy(warmupDone = true)) }
     }
 
-    /** The big button: log the set (or save the fix of a past set). */
+    /**
+     * The big button: log the set (or save the fix of a past set). A per-side set takes two
+     * presses: the first one records the left side, the second the right side and logs the set.
+     */
     fun done() {
         val s = ui.value
         val step = s.step ?: return
+        val left = s.leftValue
         viewModelScope.launch {
             val log = step.log
-            if (log != null) {
-                repo.updateLog(log.copy(actual = s.reps))
-                local.update { it.copy(viewOverride = null, repsOverride = null) }
-            } else if (step.exercise.timed) {
-                RestTimer.start(TimerKind.PREP, PREP_SECONDS, "Get into position")
-            } else {
-                logAndAdvance(step, s.reps)
+            when {
+                // A new timed set runs its countdown(s); per side, the timer does left and right.
+                log == null && step.exercise.timed -> {
+                    local.update { it.copy(leftValue = null) }
+                    RestTimer.start(TimerKind.PREP, PREP_SECONDS, "Get into position")
+                }
+
+                // First side of a per-side set (new reps, or fixing any logged per-side set): keep it, go to the right.
+                s.side == Side.LEFT -> local.update { it.copy(leftValue = s.reps, repsOverride = null) }
+
+                log != null -> {
+                    val fixed = if (s.side == Side.RIGHT && left != null) {
+                        log.copy(actual = minOf(left, s.reps), leftActual = left, rightActual = s.reps)
+                    } else {
+                        log.copy(actual = s.reps)
+                    }
+                    repo.updateLog(fixed)
+                    local.update { it.copy(viewOverride = null, repsOverride = null, leftValue = null) }
+                }
+
+                s.side == Side.RIGHT && left != null -> logAndAdvance(step, minOf(left, s.reps), left, s.reps)
+                else -> logAndAdvance(step, s.reps)
             }
         }
     }
 
-    /** Ends a running hold early and logs the seconds actually held. */
+    /** A hold ran out (or was stopped). Per side: after the left side, switch and hold the right. */
+    private suspend fun holdEnded(step: StepUi, held: Int) {
+        if (!step.exercise.perSide) {
+            logAndAdvance(step, held)
+            return
+        }
+        val left = local.value.leftValue
+        if (left == null) {
+            local.update { it.copy(leftValue = held) }
+            RestTimer.start(TimerKind.PREP, SWITCH_SECONDS, "Switch to the right side")
+        } else {
+            logAndAdvance(step, minOf(left, held), left, held)
+        }
+    }
+
+    /** Ends a running hold early and logs the seconds actually held. Cancelling the countdown before a hold aborts the set. */
     fun stopHold() {
         val timer = ui.value.timer ?: return
         val step = currentStep()
         RestTimer.cancel()
         if (timer.kind == TimerKind.HOLD && step != null) {
             val held = ((timer.totalMs - timer.remainingMs()) / 1000).toInt()
-            if (held > 0) viewModelScope.launch { logAndAdvance(step, held) }
+            if (held > 0) viewModelScope.launch { holdEnded(step, held) }
+        } else {
+            local.update { it.copy(leftValue = null) }
         }
     }
 
-    private suspend fun logAndAdvance(step: StepUi, actual: Int) {
+    private suspend fun logAndAdvance(step: StepUi, actual: Int, left: Int? = null, right: Int? = null) {
         val s = ui.value
         val session = s.session ?: return
-        repo.logSet(session.id, step.exercise, step.setIndex, step.target, actual)
+        repo.logSet(session.id, step.exercise, step.setIndex, step.target, actual, left, right)
         val lower = if (step.setIndex == 0) {
             SuggestionEngine.lowerAfterFirstSet(step.exercise, step.target, actual)
         } else {
             null
         }
-        local.update { it.copy(viewOverride = null, repsOverride = null, lowerSuggestion = lower) }
+        local.update { it.copy(viewOverride = null, repsOverride = null, leftValue = null, lowerSuggestion = lower) }
 
         val remaining = s.steps.filter {
             it.log == null && !(it.exercise.id == step.exercise.id && it.setIndex == step.setIndex)
@@ -241,7 +317,7 @@ class WorkoutViewModel(
             finish()
         } else {
             val upcoming = remaining.first()
-            val unit = if (upcoming.exercise.timed) "s" else "reps"
+            val unit = (if (upcoming.exercise.timed) "s" else "reps") + if (upcoming.exercise.perSide) " per side" else ""
             RestTimer.start(
                 TimerKind.REST,
                 step.restAfterSec,
@@ -261,7 +337,7 @@ class WorkoutViewModel(
             RestTimer.cancel()
             val skipped = session.skippedSet() + step.exercise.id
             repo.updateSession(session.copy(skippedIds = skipped.joinToString(",")))
-            local.update { it.copy(viewOverride = null, repsOverride = null) }
+            local.update { it.copy(viewOverride = null, repsOverride = null, leftValue = null) }
             val left = s.steps.any { it.log == null && it.exercise.id != step.exercise.id }
             if (!left) {
                 if (s.steps.any { it.log != null }) finish() else discard()
@@ -279,8 +355,9 @@ class WorkoutViewModel(
     fun discard() {
         viewModelScope.launch {
             RestTimer.cancel()
-            local.update { it.copy(gone = true) }
+            // Delete first: leaving the screen clears this ViewModel and would cancel a delete still to come.
             repo.deleteSession(sessionId)
+            local.update { it.copy(gone = true) }
         }
     }
 
@@ -351,6 +428,7 @@ class WorkoutViewModel(
 
     companion object {
         private const val PREP_SECONDS = 5
+        private const val SWITCH_SECONDS = 5
 
         val Factory = viewModelFactory {
             initializer {

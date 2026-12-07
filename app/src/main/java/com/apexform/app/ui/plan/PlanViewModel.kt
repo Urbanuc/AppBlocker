@@ -59,6 +59,10 @@ class PlanViewModel(
         viewModelScope.launch { repo.renamePlan(planId, name, note) }
     }
 
+    fun setSafety(text: String) {
+        viewModelScope.launch { repo.setSafetyNote(planId, text) }
+    }
+
     fun setWarmUp(text: String) {
         viewModelScope.launch { repo.setWarmUp(planId, text) }
     }

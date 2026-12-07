@@ -42,6 +42,7 @@ import com.apexform.app.container
 import com.apexform.app.data.Session
 import com.apexform.app.data.SetLog
 import com.apexform.app.data.WorkoutRepository
+import com.apexform.app.data.resultLabel
 import com.apexform.app.domain.Stats
 import com.apexform.app.ui.components.ApexCard
 import com.apexform.app.ui.components.Gap
@@ -159,7 +160,7 @@ fun SessionDetailScreen(
                             Pill("target ${log.target}")
                             Gap(10.dp)
                             Text(
-                                "${log.actual} $unit",
+                                "${log.resultLabel()} $unit",
                                 fontWeight = FontWeight.Black,
                                 fontSize = 18.sp,
                                 color = if (log.actual >= log.target) ApexColors.Text else ApexColors.TextDim,

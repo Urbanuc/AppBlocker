@@ -133,6 +133,7 @@ class WorkoutFlowTest {
         waitFor("Done for today")
 
         // Every tab renders.
+        waitFor("Plan")
         rule.onNodeWithText("Plan").performClick()
         waitFor("Luka's Plan")
         rule.onNodeWithText("ACTIVE").assertExists()

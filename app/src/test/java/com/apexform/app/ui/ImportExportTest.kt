@@ -55,6 +55,7 @@ class ImportExportTest {
     }
 
     private fun openImport() {
+        waitFor("Plan")
         rule.onNodeWithText("Plan").performClick()
         waitFor("New plan")
         rule.onNodeWithText("New plan").performClick()
@@ -64,6 +65,7 @@ class ImportExportTest {
 
     @Test
     fun export_shows_a_share_code_for_the_plan() {
+        waitFor("Plan")
         rule.onNodeWithText("Plan").performClick()
         waitFor("Luka's Plan")
         rule.onNodeWithText("Luka's Plan").performClick()
@@ -87,7 +89,7 @@ class ImportExportTest {
         rule.onNode(hasSetTextAction()).performTextReplacement("APEX1:this-is-not-a-plan")
         rule.onNodeWithText("Preview").performClick()
         waitFor("mistyped", substring = true)
-        assertEquals(1, runBlocking { repo.getPlans().size })
+        assertEquals(2, runBlocking { repo.getPlans().size })
 
         // A real code: preview first.
         rule.onNode(hasSetTextAction()).performTextReplacement(PlanCodec.toShareCode(PlanTemplates.upperLower.spec))
@@ -95,7 +97,7 @@ class ImportExportTest {
         waitFor("Check the plan")
         rule.onNodeWithText("2 workout days · 4 days a week · 12 exercises").assertExists()
         rule.onNodeWithText("Goblet Squat").performScrollTo().assertExists()
-        assertEquals("still only a preview", 1, runBlocking { repo.getPlans().size })
+        assertEquals("still only a preview", 2, runBlocking { repo.getPlans().size })
 
         // Rename, then import.
         rule.onNode(hasSetTextAction() and hasText("Upper / Lower")).performScrollTo().performTextReplacement("Borrowed plan")
@@ -103,11 +105,11 @@ class ImportExportTest {
         waitFor("Borrowed plan")
         waitFor("Add workout day")
         val plans = runBlocking { repo.getPlans() }
-        assertEquals(listOf("Luka's Plan", "Borrowed plan"), plans.map { it.name })
+        assertEquals(listOf("Ski Legs", "Luka's Plan", "Borrowed plan"), plans.map { it.name })
         // The copy is not made active unless asked, and it is not tied to a template.
-        assertTrue(plans[0].active)
-        assertEquals(null, plans[1].templateKey)
-        assertEquals(PlanTemplates.upperLower.spec.copy(name = "Borrowed plan"), runBlocking { repo.planSpec(plans[1].id) })
+        assertTrue(plans[1].active)
+        assertEquals(null, plans[2].templateKey)
+        assertEquals(PlanTemplates.upperLower.spec.copy(name = "Borrowed plan"), runBlocking { repo.planSpec(plans[2].id) })
     }
 
     @Test
@@ -117,12 +119,12 @@ class ImportExportTest {
         openImport()
         waitFor("miha sent you a plan")
         rule.onNodeWithText("1 workout day · 3 days a week · 6 exercises").assertExists()
-        assertEquals(1, runBlocking { repo.getPlans().size })
+        assertEquals(2, runBlocking { repo.getPlans().size })
         rule.onNodeWithText("Make it my active plan").performScrollTo()
         rule.onNode(androidx.compose.ui.test.isToggleable()).performClick()
         rule.onNodeWithText("Import plan").performClick()
         waitFor("Add workout day")
         assertEquals("Beginner Full Body", runBlocking { repo.getActivePlan()!!.name })
-        assertEquals(2, runBlocking { repo.getPlans().size })
+        assertEquals(3, runBlocking { repo.getPlans().size })
     }
 }

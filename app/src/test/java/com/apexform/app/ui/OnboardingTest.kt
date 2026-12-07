@@ -51,8 +51,9 @@ class OnboardingTest {
         waitFor("Before you start")
         rule.onNodeWithText("Apex Form gives general fitness guidance. It is not medical advice.").assertExists()
         rule.onNodeWithText("Stop if something hurts", substring = true).assertExists()
-        // Nothing is preloaded on a fresh install.
-        assertTrue(runBlocking { repo.getPlans() }.isEmpty())
+        // Only the built-in Ski Legs is there on a fresh install, not active; never Luka's Plan.
+        assertEquals(listOf("Ski Legs"), runBlocking { repo.getPlans() }.map { it.name })
+        assertNull(runBlocking { repo.getActivePlan() })
         assertFalse(settings.onboarded)
         rule.onNodeWithText("I understand").performClick()
         waitFor("How do you want to start?")
@@ -67,7 +68,7 @@ class OnboardingTest {
         waitFor("Pick a template")
         listOf(
             "Beginner Full Body", "Push / Pull / Legs · 3 days", "Push / Pull / Legs · 6 days",
-            "Upper / Lower", "Calisthenics Basics", "Luka's Push/Pull", "Empty plan",
+            "Upper / Lower", "Calisthenics Basics", "Ski Legs", "Luka's Push/Pull", "Empty plan",
         ).forEach { rule.onNodeWithText(it).performScrollTo().assertExists() }
 
         rule.onNodeWithText("Upper / Lower").performScrollTo().performClick()
@@ -78,7 +79,7 @@ class OnboardingTest {
         assertEquals("Upper / Lower", plan.name)
         assertEquals("upperlower", plan.templateKey)
         assertEquals(listOf("Upper", "Lower"), runBlocking { repo.getActiveDays().map { it.name } })
-        assertEquals(12, runBlocking { repo.getExercises().size })
+        assertEquals(12, runBlocking { repo.getActiveDays().sumOf { repo.getExercisesOfDay(it.id).size } })
         assertTrue(settings.onboarded)
         assertEquals(0, count("How do you want to start?"))
     }
@@ -97,7 +98,7 @@ class OnboardingTest {
         val plan = runBlocking { repo.getActivePlan()!! }
         assertEquals("Garage plan", plan.name)
         assertNull(plan.templateKey)
-        assertTrue(runBlocking { repo.getAllDays() }.isEmpty())
+        assertTrue(runBlocking { repo.getActiveDays() }.isEmpty())
         assertTrue(settings.onboarded)
     }
 
@@ -107,10 +108,22 @@ class OnboardingTest {
         rule.onNodeWithText("Skip for now").performClick()
         waitFor("No plan yet")
         assertTrue(settings.onboarded)
-        assertTrue(runBlocking { repo.getPlans() }.isEmpty())
+        assertNull(runBlocking { repo.getActivePlan() })
         rule.onNodeWithText("Go to plans").performClick()
-        waitFor("No plans yet")
+        waitFor("Ski Legs")
         assertEquals(0, count("How do you want to start?"))
+    }
+
+    @Test
+    fun picking_ski_legs_activates_the_built_in_plan_instead_of_copying_it() {
+        passSafetyNote()
+        rule.onNodeWithText("Start from a template").performClick()
+        waitFor("Pick a template")
+        rule.onNodeWithText("Ski Legs").performScrollTo().performClick()
+        waitFor("Progress")
+        val plans = runBlocking { repo.getPlans() }
+        assertEquals(listOf("Ski Legs"), plans.map { it.name })
+        assertTrue(plans.single().active)
     }
 
     @Test

@@ -42,6 +42,7 @@ class WorkoutRepository(private val db: AppDatabase) {
                     warmUp = spec.warmUp.joinToString("\n"),
                     restLabels = encodeRestLabels(spec.restLabels),
                     createdAt = System.currentTimeMillis(),
+                    safetyNote = spec.safety.joinToString("\n"),
                 ),
             )
             insertDays(id, spec.days)
@@ -72,6 +73,7 @@ class WorkoutRepository(private val db: AppDatabase) {
             note = p.note,
             warmUp = p.warmUp.lines().map { it.trim() }.filter { it.isNotEmpty() },
             restLabels = decodeRestLabels(p.restLabels),
+            safety = p.safetyLines(),
             days = plan.getDaysOfPlan(planId).map { d ->
                 DaySpec(
                     name = d.name,
@@ -120,11 +122,25 @@ class WorkoutRepository(private val db: AppDatabase) {
         insertDays(planId, template.spec.days)
         plan.updatePlan(
             p.copy(
+                note = template.spec.note,
                 warmUp = template.spec.warmUp.joinToString("\n"),
                 restLabels = encodeRestLabels(template.spec.restLabels),
+                safetyNote = template.spec.safety.joinToString("\n"),
             ),
         )
         true
+    }
+
+    /** New safety card text (one rule per line). Changing it shows the card again. */
+    suspend fun setSafetyNote(planId: Long, text: String) {
+        val p = plan.getPlan(planId) ?: return
+        val clean = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+        plan.updatePlan(p.copy(safetyNote = clean, safetyDismissed = false))
+    }
+
+    /** "Don't show again" on a plan's safety card. */
+    suspend fun dismissSafety(planId: Long) {
+        plan.getPlan(planId)?.let { plan.updatePlan(it.copy(safetyDismissed = true)) }
     }
 
     // ---- Days ------------------------------------------------------------------------------
@@ -245,7 +261,19 @@ class WorkoutRepository(private val db: AppDatabase) {
 
     suspend fun updateSession(session: Session) = sessions.updateSession(session)
 
-    suspend fun logSet(sessionId: Long, exercise: Exercise, setIndex: Int, target: Int, actual: Int) {
+    /**
+     * Logs one set. For a per-side set pass both sides; [actual] is then the weaker side, the
+     * number the target and the charts are about.
+     */
+    suspend fun logSet(
+        sessionId: Long,
+        exercise: Exercise,
+        setIndex: Int,
+        target: Int,
+        actual: Int,
+        left: Int? = null,
+        right: Int? = null,
+    ) {
         sessions.insertLog(
             SetLog(
                 sessionId = sessionId,
@@ -258,6 +286,8 @@ class WorkoutRepository(private val db: AppDatabase) {
                 perSide = exercise.perSide,
                 loggedAt = System.currentTimeMillis(),
                 weightKg = exercise.weightFor(setIndex),
+                leftActual = left?.coerceAtLeast(0),
+                rightActual = right?.coerceAtLeast(0),
             ),
         )
     }

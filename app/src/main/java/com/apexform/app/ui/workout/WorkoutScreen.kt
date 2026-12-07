@@ -47,6 +47,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.offset
+import com.apexform.app.data.resultLabel
+import com.apexform.app.ui.components.HowToButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -122,6 +126,7 @@ fun WorkoutScreen(
             label = "phase",
         ) { phase ->
             when (phase) {
+                Phase.SAFETY -> SafetyView(ui, onContinue = vm::acknowledgeSafety)
                 Phase.WARMUP -> WarmUp(ui, onStart = vm::completeWarmup)
                 Phase.SET -> SetView(ui, vm, onEditTarget = { editTarget = it })
                 Phase.HOLD -> HoldView(ui, onStop = vm::stopHold)
@@ -170,7 +175,13 @@ private fun TopBar(
             Icon(Icons.Rounded.Close, contentDescription = "Leave workout", tint = ApexColors.TextDim)
         }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(session?.dayName.orEmpty(), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(
+                session?.dayName.orEmpty(),
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (session != null && session.finishedAt == null) {
                 val now by produceState(System.currentTimeMillis()) {
                     while (true) {
@@ -181,7 +192,7 @@ private fun TopBar(
                 Text(Stats.formatDuration(now - session.startedAt), color = ApexColors.TextDim, fontSize = 13.sp)
             }
         }
-        if (ui.phase == Phase.SUMMARY || ui.phase == Phase.WARMUP) {
+        if (ui.phase == Phase.SUMMARY || ui.phase == Phase.WARMUP || ui.phase == Phase.SAFETY) {
             Spacer(Modifier.width(96.dp))
         } else {
             IconButton(onClick = onNotes) {
@@ -207,6 +218,43 @@ private fun TopBar(
                 }
             }
         }
+    }
+}
+
+// ---- Safety card ---------------------------------------------------------------------------
+
+@Composable
+private fun SafetyView(ui: WorkoutUi, onContinue: (hideForGood: Boolean) -> Unit) {
+    var hide by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Gap(8.dp)
+            Text("Train safe", fontSize = 34.sp, fontWeight = FontWeight.Black)
+            ApexCard(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, ApexColors.AccentDim), padding = 20.dp) {
+                ui.safety.forEachIndexed { i, rule ->
+                    if (i > 0) Gap(12.dp)
+                    Row {
+                        Text("${i + 1}", color = ApexColors.Accent, fontWeight = FontWeight.Black, fontSize = 18.sp, modifier = Modifier.width(28.dp))
+                        Text(rule, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Surface(
+                onClick = { hide = !hide },
+                shape = RoundedCornerShape(20.dp),
+                color = ApexColors.Card,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = hide, onCheckedChange = { hide = it })
+                    Text("Don't show again for this plan", fontSize = 15.sp)
+                }
+            }
+        }
+        BigButton("Got it", onClick = { onContinue(hide) }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
 }
 
@@ -284,6 +332,8 @@ private fun SetView(ui: WorkoutUi, vm: WorkoutViewModel, onEditTarget: (StepUi) 
     val ex = step.exercise
     val sets = ui.setsOfExercise
     val unit = if (ex.timed) "s" else "reps"
+    // A new timed set runs its own countdowns, so it has no side to pick; everything else per side is counted left, then right.
+    val countingSide = ui.side?.takeIf { !(ex.timed && step.log == null) }
 
     Column(Modifier.fillMaxSize()) {
         // Swipe right = previous set (to fix it), swipe left = forward again.
@@ -312,13 +362,13 @@ private fun SetView(ui: WorkoutUi, vm: WorkoutViewModel, onEditTarget: (StepUi) 
             Text(ex.name, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black)
             val detail = listOfNotNull(
                 ex.weightFor(step.setIndex)?.let { formatWeight(it, ui.useLb) },
-                ex.cue.takeIf { it.isNotBlank() },
-                "each side".takeIf { ex.perSide },
+                "each side: left, then right".takeIf { ex.perSide },
             ).joinToString(" · ")
             if (detail.isNotBlank()) {
                 Gap(4.dp)
                 Text(detail, color = ApexColors.TextDim, fontSize = 16.sp, lineHeight = 22.sp)
             }
+            TipAndHowTo(ex.name, ex.cue)
             if (step.supersetWith != null) {
                 Gap(4.dp)
                 Text("Superset with ${step.supersetWith}", color = ApexColors.TextDim, fontSize = 14.sp)
@@ -372,6 +422,12 @@ private fun SetView(ui: WorkoutUi, vm: WorkoutViewModel, onEditTarget: (StepUi) 
 
         // Counter
         ApexCard(Modifier.fillMaxWidth(), padding = 12.dp) {
+            if (countingSide != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    Pill("LEFT", highlighted = countingSide == Side.LEFT)
+                    Pill("RIGHT", highlighted = countingSide == Side.RIGHT)
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoundButton("−", onClick = { vm.changeReps(-1) })
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -383,7 +439,16 @@ private fun SetView(ui: WorkoutUi, vm: WorkoutViewModel, onEditTarget: (StepUi) 
                         color = if (ui.reps >= step.target) ApexColors.Text else ApexColors.TextDim,
                     )
                     TextButton(onClick = { onEditTarget(step) }) {
-                        Text("target ${step.target} $unit", color = ApexColors.Accent, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "target ${step.target} $unit" + if (ex.perSide) " per side" else "",
+                            color = ApexColors.Accent,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    if (countingSide == Side.RIGHT && ui.leftValue != null) {
+                        TextButton(onClick = vm::backToLeft) {
+                            Text("Left: ${ui.leftValue} $unit · change", color = ApexColors.TextDim)
+                        }
                     }
                 }
                 RoundButton("+", onClick = { vm.changeReps(1) })
@@ -397,7 +462,11 @@ private fun SetView(ui: WorkoutUi, vm: WorkoutViewModel, onEditTarget: (StepUi) 
             when {
                 ui.editingPast -> {
                     BigButton("Back", onClick = { vm.show(ui.nextIdx) }, modifier = Modifier.weight(0.4f), primary = false)
-                    BigButton("Save fix", onClick = vm::done, modifier = Modifier.weight(0.6f))
+                    BigButton(
+                        if (countingSide == Side.LEFT) "Next: right side" else "Save fix",
+                        onClick = vm::done,
+                        modifier = Modifier.weight(0.6f),
+                    )
                 }
 
                 else -> {
@@ -405,7 +474,13 @@ private fun SetView(ui: WorkoutUi, vm: WorkoutViewModel, onEditTarget: (StepUi) 
                         BigButton("Skip", onClick = vm::skipExercise, modifier = Modifier.weight(0.35f), primary = false)
                     }
                     BigButton(
-                        if (ex.timed) "Start ${ui.reps} s hold" else "Done",
+                        when {
+                            ex.timed && ex.perSide -> "Start ${ui.reps} s · left, right"
+                            ex.timed -> "Start ${ui.reps} s hold"
+                            countingSide == Side.LEFT -> "Left done"
+                            countingSide == Side.RIGHT -> "Right done"
+                            else -> "Done"
+                        },
                         onClick = vm::done,
                         modifier = Modifier.weight(0.65f),
                         enabled = !ex.timed || ui.reps > 0,
@@ -415,6 +490,19 @@ private fun SetView(ui: WorkoutUi, vm: WorkoutViewModel, onEditTarget: (StepUi) 
             }
         }
     }
+}
+
+/** The exercise's tip and a "How to" link to form videos. */
+@Composable
+private fun TipAndHowTo(name: String, tip: String) {
+    if (tip.isNotBlank()) {
+        Gap(8.dp)
+        Row {
+            Text("Tip  ", color = ApexColors.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 21.sp)
+            Text(tip, color = ApexColors.Text, fontSize = 15.sp, lineHeight = 21.sp)
+        }
+    }
+    HowToButton(name, Modifier.offset(x = (-12).dp))
 }
 
 @Composable
@@ -429,10 +517,11 @@ private fun SetChip(step: StepUi, selected: Boolean, enabled: Boolean, onClick: 
         border = if (selected) BorderStroke(2.dp, ApexColors.Accent) else null,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            val sides = log?.let { l -> l.leftActual?.let { left -> l.rightActual?.let { right -> "$left·$right" } } }
             Text(
-                "${log?.actual ?: step.target}",
+                sides ?: "${log?.actual ?: step.target}",
                 fontWeight = FontWeight.Black,
-                fontSize = 20.sp,
+                fontSize = if (sides != null) 17.sp else 20.sp,
                 color = if (log != null || selected) ApexColors.Text else ApexColors.TextDim,
             )
             Text(
@@ -467,12 +556,28 @@ private fun HoldView(ui: WorkoutUi, onStop: () -> Unit) {
             fontWeight = FontWeight.Black,
             textAlign = TextAlign.Center,
         )
+        val hold = ui.steps.getOrNull(ui.nextIdx)?.exercise
+        val sideLabel = if (hold?.perSide == true) ui.side?.label?.lowercase() else null
         Text(
-            if (prep) "Get into position" else "Hold",
+            when {
+                prep && sideLabel == "right" -> "Switch to the right side"
+                prep -> "Get into position" + (sideLabel?.let { " · $it side" } ?: "")
+                else -> "Hold" + (sideLabel?.let { " · $it side" } ?: "")
+            },
             color = ApexColors.Accent,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
         )
+        if (hold != null && hold.cue.isNotBlank()) {
+            Text(
+                hold.cue,
+                color = ApexColors.TextDim,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp, start = 8.dp, end = 8.dp),
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
             if (timer != null) {
                 CountdownRing(timer, dimmed = prep) { remaining ->
@@ -521,7 +626,7 @@ private fun RestView(ui: WorkoutUi, vm: WorkoutViewModel) {
             if (last?.log != null) {
                 TextButton(onClick = { vm.show(ui.nextIdx - 1) }) {
                     Text(
-                        "Logged ${last.log.actual} ${if (last.exercise.timed) "s" else "reps"} · tap to fix",
+                        "Logged ${last.log.resultLabel()} ${if (last.exercise.timed) "s" else "reps"} · tap to fix",
                         color = ApexColors.TextDim,
                     )
                 }

@@ -118,6 +118,9 @@ fun TodayScreen(
                         }
                     }
                     SwapToggle(day, onSelect = vm::setSwapMode)
+                    ui.plan?.note?.takeIf { it.isNotBlank() }?.let { note ->
+                        Text(note, color = ApexColors.TextDim, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 4.dp))
+                    }
                     SectionLabel("Exercises")
                     if (ui.exercises.isEmpty()) {
                         ApexCard(Modifier.fillMaxWidth(), padding = 24.dp) {
@@ -166,7 +169,12 @@ fun TodayScreen(
                 )
 
                 day != null -> BigButton(
-                    if (ui.doneToday != null) "Train again" else "Start ${day.name}",
+                    when {
+                        ui.doneToday != null -> "Train again"
+                        // Long day names ("Day B – Explosiveness + Stability") do not fit on the button.
+                        day.name.length <= 18 -> "Start ${day.name}"
+                        else -> "Start workout"
+                    },
                     onClick = { vm.start(onOpenWorkout) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = ui.exercises.isNotEmpty(),

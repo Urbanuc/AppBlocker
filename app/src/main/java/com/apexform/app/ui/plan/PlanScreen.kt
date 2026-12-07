@@ -63,6 +63,7 @@ fun PlanScreen(
     var menu by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var editingWarmUp by rememberSaveable { mutableStateOf(false) }
+    var editingSafety by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     var addingDay by rememberSaveable { mutableStateOf(false) }
     var restLabelFor by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -85,6 +86,7 @@ fun PlanScreen(
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = ApexColors.CardHigh) {
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
                     DropdownMenuItem(text = { Text("Warm-up checklist") }, onClick = { menu = false; editingWarmUp = true })
+                    DropdownMenuItem(text = { Text("Safety card") }, onClick = { menu = false; editingSafety = true })
                     DropdownMenuItem(
                         text = { Text("Share or export") },
                         onClick = { menu = false; plan?.let { onShare(it.id) } },
@@ -213,6 +215,22 @@ fun PlanScreen(
             onConfirm = {
                 editingWarmUp = false
                 vm.setWarmUp(it)
+            },
+        )
+    }
+    if (editingSafety && plan != null) {
+        TextDialog(
+            title = "Safety card",
+            label = "One rule per line. Empty = no card.",
+            initial = plan.safetyNote,
+            confirm = "Save",
+            singleLine = false,
+            allowEmpty = true,
+            hint = "Shown before every workout of this plan. Saving shows it again even if it was hidden.",
+            onDismiss = { editingSafety = false },
+            onConfirm = {
+                editingSafety = false
+                vm.setSafety(it)
             },
         )
     }

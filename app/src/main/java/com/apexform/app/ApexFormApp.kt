@@ -48,9 +48,10 @@ class ApexFormApp : Application() {
         container = AppContainer(this)
         Notifications.createChannels(this)
         RestTimer.init(this, container.settings)
-        // An install that already has a plan (i.e. one upgraded from version 1) is not a new user.
+        // An install that already has an active plan (i.e. an upgrade) is not a new user. Built-in
+        // plans such as Ski Legs exist on every install but are not active, so they do not count.
         container.appScope.launch {
-            if (!container.settings.state.value.onboarded && container.repo.getPlans().isNotEmpty()) {
+            if (!container.settings.state.value.onboarded && container.repo.getActivePlan() != null) {
                 container.settings.update { it.copy(onboarded = true) }
             }
         }

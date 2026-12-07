@@ -47,9 +47,9 @@ class BackupTest {
         repo.deleteSession(session)
         backup.import(json)
 
-        assertEquals(listOf("Luka's Plan", "Upper / Lower"), repo.getPlans().map { it.name })
+        assertEquals(listOf("Ski Legs", "Luka's Plan", "Upper / Lower"), repo.getPlans().map { it.name })
         assertEquals("Upper / Lower", repo.getActivePlan()!!.name)
-        assertEquals(listOf("luka", "upperlower"), repo.getPlans().map { it.templateKey })
+        assertEquals(listOf("skilegs", "luka", "upperlower"), repo.getPlans().map { it.templateKey })
         assertEquals(before.first, repo.planSpec(luka))
         assertEquals(before.second, repo.planSpec(other))
         assertEquals(before.third, repo.getAllLogs())
@@ -91,7 +91,7 @@ class BackupTest {
         repo.createPlan(DefaultPlan.spec)
         val result = runCatching { backup.import("{\"hello\":1}") }
         assertTrue(result.isFailure)
-        assertEquals(1, repo.getPlans().size)
-        assertEquals(13, repo.getExercises().size)
+        assertEquals(2, repo.getPlans().size)
+        assertEquals(13 + 14, repo.getExercises().size)
     }
 }

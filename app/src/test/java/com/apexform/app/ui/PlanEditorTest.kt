@@ -63,6 +63,7 @@ class PlanEditorTest {
     private fun names(dayName: String) = db { repo.getExercisesOfDay(day(dayName).id).map { it.name } }
 
     private fun openPushDay() {
+        waitFor("Plan")
         rule.onNodeWithText("Plan").performClick()
         waitFor("Luka's Plan")
         rule.onNodeWithText("Luka's Plan").performClick()
@@ -73,6 +74,7 @@ class PlanEditorTest {
 
     @Test
     fun weekly_schedule_assigns_any_weekday() {
+        waitFor("Plan")
         rule.onNodeWithText("Plan").performClick()
         waitFor("Luka's Plan")
         rule.onNodeWithText("Luka's Plan").performClick()
@@ -161,12 +163,12 @@ class PlanEditorTest {
         openPushDay()
         rule.onNodeWithText("Add exercise").performClick()
         waitFor("Search", substring = true)
-        rule.onNode(hasSetTextAction()).performTextInput("ring")
+        rule.onNode(hasSetTextAction()).performTextInput("ring dips")
         waitFor("Nothing found")
         rule.onNodeWithText("Create custom exercise").performClick()
         waitFor("Custom exercise")
         // The search text is carried over as the name.
-        rule.onNode(hasSetTextAction() and hasText("ring")).performTextReplacement("Ring Dips")
+        rule.onNode(hasSetTextAction() and hasText("ring dips")).performTextReplacement("Ring Dips")
         rule.onNodeWithText("Reps per side").performClick()
         rule.onNodeWithText("Add to day").performClick()
         waitFor("Edit exercise")

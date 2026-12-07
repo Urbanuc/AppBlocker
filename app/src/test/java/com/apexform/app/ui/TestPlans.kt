@@ -13,7 +13,9 @@ object TestPlans {
     /** Puts the app in the state of an upgraded install: Luka's Plan is the active plan, no onboarding. */
     fun installLukasPlan() = runBlocking {
         val repo = app.container.repo
-        if (repo.getPlans().isEmpty()) repo.createPlan(DefaultPlan.spec, active = true, templateKey = DefaultPlan.KEY)
+        if (repo.getPlans().none { it.templateKey == DefaultPlan.KEY }) {
+            repo.createPlan(DefaultPlan.spec, active = true, templateKey = DefaultPlan.KEY)
+        }
         app.container.settings.update { it.copy(onboarded = true) }
     }
 }

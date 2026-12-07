@@ -11,6 +11,8 @@ data class PlanSpec(
     /** Weekday (ISO, Mon = 1) → label of that rest day, e.g. 3 → "Rest / easy run". */
     val restLabels: Map<Int, String> = emptyMap(),
     val days: List<DaySpec> = emptyList(),
+    /** Safety card shown at the start of every workout of the plan; empty = none. */
+    val safety: List<String> = emptyList(),
 )
 
 data class DaySpec(
@@ -45,8 +47,8 @@ fun ExerciseSpec.toExercise(dayId: Long, sortOrder: Int) = Exercise(
     restSec = restSec,
     estimated = estimated,
     optional = optional,
-    timed = type == ExerciseType.TIMED,
-    perSide = type == ExerciseType.PER_SIDE,
+    timed = type.timed,
+    perSide = type.perSide,
     weightKg = weightKg,
     modes = modes,
     sortOrder = sortOrder,

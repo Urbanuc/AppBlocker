@@ -29,6 +29,7 @@ object PlanCodec {
     const val MAX_EXERCISES_PER_DAY = 20
     const val MAX_SETS = 20
     const val MAX_WARM_UP_ITEMS = 12
+    const val MAX_SAFETY_ITEMS = 8
     const val MAX_NAME = 60
     const val MAX_TEXT = 300
     private const val MAX_TARGET = 999
@@ -48,6 +49,7 @@ object PlanCodec {
             .put("name", spec.name)
             .put("note", spec.note)
             .put("warmUp", JSONArray(spec.warmUp))
+            .put("safety", JSONArray(spec.safety))
             .put("restLabels", JSONObject().apply { spec.restLabels.forEach { (day, label) -> put(day.toString(), label) } })
             .put(
                 "days",
@@ -152,6 +154,8 @@ object PlanCodec {
         if (dayArray.length() > MAX_DAYS) throw PlanFormatException("A plan can have at most $MAX_DAYS workout days.")
         val warmUp = root.array("warmUp")
         if (warmUp.length() > MAX_WARM_UP_ITEMS) throw PlanFormatException("The warm-up list is too long.")
+        val safety = root.array("safety")
+        if (safety.length() > MAX_SAFETY_ITEMS) throw PlanFormatException("The safety card is too long.")
 
         // A weekday can be used by one workout day only; later claims are dropped.
         val taken = mutableSetOf<Int>()
@@ -177,6 +181,7 @@ object PlanCodec {
             name = root.text("name", MAX_NAME).ifEmpty { "Imported plan" },
             note = root.text("note", MAX_TEXT),
             warmUp = warmUp.strings(MAX_TEXT),
+            safety = safety.strings(MAX_TEXT),
             restLabels = (1..7).mapNotNull { day ->
                 (labels?.opt(day.toString()) as? String)?.let(::clean)?.take(MAX_NAME)?.takeIf { it.isNotEmpty() }?.let { day to it }
             }.toMap(),
@@ -193,6 +198,7 @@ object PlanCodec {
             "reps" -> ExerciseType.REPS
             "timed" -> ExerciseType.TIMED
             "per_side" -> ExerciseType.PER_SIDE
+            "timed_per_side" -> ExerciseType.TIMED_PER_SIDE
             else -> throw PlanFormatException("$name has an unknown exercise type.")
         }
         val setWeights = o.optJSONArray("setWeights")?.let { array ->

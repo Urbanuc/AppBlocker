@@ -187,6 +187,7 @@ fun PlanPreview(spec: PlanSpec) {
                         e.targets.joinToString("/") + when (e.type) {
                             ExerciseType.TIMED -> " s"
                             ExerciseType.PER_SIDE -> " per side"
+                            ExerciseType.TIMED_PER_SIDE -> " s per side"
                             ExerciseType.REPS -> ""
                         },
                         color = ApexColors.TextDim,

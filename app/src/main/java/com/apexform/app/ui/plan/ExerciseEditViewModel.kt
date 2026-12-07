@@ -49,7 +49,7 @@ data class ExerciseDraft(
     val maxOpen: Boolean = false,
     val maxText: String = "",
 ) {
-    val timed: Boolean get() = type == ExerciseType.TIMED
+    val timed: Boolean get() = type.timed
 
     /** Starting targets the helper proposes for the typed max, or empty while there is none. */
     val maxSuggestion: List<Int>
@@ -181,8 +181,8 @@ class ExerciseEditViewModel(
                     supersetWithNext = d.supersetWithNext,
                     estimated = d.estimated,
                     optional = d.optional,
-                    timed = d.type == ExerciseType.TIMED,
-                    perSide = d.type == ExerciseType.PER_SIDE,
+                    timed = d.type.timed,
+                    perSide = d.type.perSide,
                     modes = d.modes,
                     note = d.note.trim(),
                 ),

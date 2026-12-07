@@ -66,6 +66,9 @@ class SmartFeaturesTest {
         runBlocking { condition() }
     }
 
+    /** Exercises of the active plan (every install also has the built-in Ski Legs). */
+    private suspend fun activeExercises() = repo.getActiveDays().flatMap { repo.getExercisesOfDay(it.id) }
+
     /** A user's own plan with one workout scheduled for today. */
     private fun installOwnPlan(vararg exercises: ExerciseSpec): Long = runBlocking {
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -101,8 +104,8 @@ class SmartFeaturesTest {
         waitFor("Legs done")
         waitFor("Use 15/12") // suggestions are computed right after the summary appears
         rule.onNodeWithText("Use 15/12").performScrollTo().performClick()
-        waitForDb { repo.getExercises().single().targets == "15,12" }
-        assertFalse(runBlocking { repo.getExercises().single().estimated })
+        waitForDb { activeExercises().single().targets == "15,12" }
+        assertFalse(runBlocking { activeExercises().single().estimated })
 
         // The logged sets carry the plan and the weights.
         val session = runBlocking { repo.getFinishedSessions().single() }
@@ -127,7 +130,7 @@ class SmartFeaturesTest {
         // 20 → 17, 18 → 15, 16 → 14.
         waitFor("Lower to 17/15/14")
         rule.onNodeWithText("Lower to 17/15/14").performScrollTo().performClick()
-        waitForDb { repo.getExercises().single().targets == "17,15,14" }
+        waitForDb { activeExercises().single().targets == "17,15,14" }
     }
 
     @Test
@@ -166,6 +169,7 @@ class SmartFeaturesTest {
     @Test
     fun test_your_max_proposes_starting_targets_for_a_new_exercise() {
         installOwnPlan(ExerciseSpec("Squats", targets = listOf(20), restSec = 30))
+        waitFor("Plan")
         rule.onNodeWithText("Plan").performClick()
         waitFor("Garage plan")
         rule.onNodeWithText("Garage plan").performClick()
@@ -189,6 +193,6 @@ class SmartFeaturesTest {
         val added = runBlocking { repo.getExercises().first { it.name == "Pull-ups" } }
         assertEquals("6,5,5", added.targets)
         assertFalse("numbers from a real test are no estimate", added.estimated)
-        assertTrue(runBlocking { repo.getExercises().size } == 2)
+        assertTrue(runBlocking { activeExercises().size } == 2)
     }
 }

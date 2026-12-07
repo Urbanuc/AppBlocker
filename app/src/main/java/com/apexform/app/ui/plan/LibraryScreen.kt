@@ -200,7 +200,7 @@ private fun CustomExerciseForm(
                 value = cue,
                 onValueChange = { cue = it.take(200) },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Cue (optional)") },
+                label = { Text("Tip (optional)") },
                 placeholder = { Text("Short form reminder") },
                 singleLine = true,
                 shape = RoundedCornerShape(20.dp),
@@ -229,21 +229,25 @@ private fun CustomExerciseForm(
     }
 }
 
-/** The three exercise types as big chips. */
+/** The exercise types as big chips, two per row so the labels fit at phone width. */
 @Composable
 fun TypeSelector(selected: ExerciseType, onSelect: (ExerciseType) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ExerciseType.entries.forEach { type ->
-            FilterChip(
-                selected = selected == type,
-                onClick = { onSelect(type) },
-                label = { Text(type.label, maxLines = 1) },
-                modifier = Modifier.weight(1f),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = ApexColors.Accent,
-                    selectedLabelColor = Color.White,
-                ),
-            )
+    Column(modifier.fillMaxWidth()) {
+        ExerciseType.entries.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { type ->
+                    FilterChip(
+                        selected = selected == type,
+                        onClick = { onSelect(type) },
+                        label = { Text(type.label, maxLines = 1) },
+                        modifier = Modifier.weight(1f),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ApexColors.Accent,
+                            selectedLabelColor = Color.White,
+                        ),
+                    )
+                }
+            }
         }
     }
 }

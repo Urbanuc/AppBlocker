@@ -125,7 +125,7 @@ fun ScreenHeader(
             if (subtitle != null) {
                 Text(subtitle, color = ApexColors.TextDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
-            Text(title, fontSize = 32.sp, fontWeight = FontWeight.Black, color = ApexColors.Text)
+            Text(title, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black, color = ApexColors.Text)
         }
         action()
     }

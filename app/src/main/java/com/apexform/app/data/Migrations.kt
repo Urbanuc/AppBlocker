@@ -1,5 +1,7 @@
 package com.apexform.app.data
 
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
@@ -53,5 +55,89 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
                 "`name` TEXT NOT NULL, `cue` TEXT NOT NULL, `timed` INTEGER NOT NULL, `perSide` INTEGER NOT NULL, " +
                 "`category` TEXT NOT NULL)",
         )
+    }
+}
+
+/**
+ * Version 2 → 3: safety cards, per-side results, and the built-in "Ski Legs" plan.
+ *
+ * Adds columns only (plans: safety card; set_logs: left and right results) and inserts Ski Legs
+ * as a new, inactive plan. The active plan, every other plan and all history stay as they are.
+ */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `plans` ADD COLUMN `safetyNote` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `plans` ADD COLUMN `safetyDismissed` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `set_logs` ADD COLUMN `leftActual` INTEGER")
+        db.execSQL("ALTER TABLE `set_logs` ADD COLUMN `rightActual` INTEGER")
+        BuiltInPlans.insertMissing(db)
+    }
+}
+
+/** Plans the app ships ready to use (not just as templates), written with plain SQL. */
+object BuiltInPlans {
+
+    /** Inserts each built-in plan that is not in the database yet, inactive. */
+    fun insertMissing(db: SupportSQLiteDatabase) {
+        val exists = db.query("SELECT COUNT(*) FROM `plans` WHERE `templateKey` = ?", arrayOf(SkiLegsPlan.KEY)).use {
+            it.moveToFirst() && it.getInt(0) > 0
+        }
+        if (!exists) insert(db, SkiLegsPlan.spec, SkiLegsPlan.KEY)
+    }
+
+    private fun insert(db: SupportSQLiteDatabase, spec: PlanSpec, templateKey: String) {
+        val planId = db.insert(
+            "plans",
+            SQLiteDatabase.CONFLICT_ABORT,
+            ContentValues().apply {
+                put("name", spec.name)
+                put("note", spec.note)
+                put("active", 0)
+                put("templateKey", templateKey)
+                put("warmUp", spec.warmUp.joinToString("\n"))
+                put("restLabels", encodeRestLabels(spec.restLabels))
+                put("createdAt", System.currentTimeMillis())
+                put("safetyNote", spec.safety.joinToString("\n"))
+                put("safetyDismissed", 0)
+            },
+        )
+        spec.days.forEachIndexed { dayOrder, day ->
+            val dayId = db.insert(
+                "days",
+                SQLiteDatabase.CONFLICT_ABORT,
+                ContentValues().apply {
+                    put("planId", planId)
+                    put("name", day.name)
+                    put("weekdays", day.weekdays.joinToString(","))
+                    put("swapLabels", day.swapLabels.joinToString("|"))
+                    put("swapMode", 0)
+                    put("sortOrder", dayOrder)
+                },
+            )
+            day.exercises.forEachIndexed { order, e ->
+                val row = e.toExercise(dayId, order)
+                db.insert(
+                    "exercises",
+                    SQLiteDatabase.CONFLICT_ABORT,
+                    ContentValues().apply {
+                        put("dayId", dayId)
+                        put("name", row.name)
+                        put("cue", row.cue)
+                        put("targets", row.targets)
+                        put("restSec", row.restSec)
+                        put("estimated", if (row.estimated) 1 else 0)
+                        put("optional", if (row.optional) 1 else 0)
+                        put("timed", if (row.timed) 1 else 0)
+                        put("perSide", if (row.perSide) 1 else 0)
+                        if (row.weightKg != null) put("weightKg", row.weightKg) else putNull("weightKg")
+                        put("modes", row.modes)
+                        put("sortOrder", row.sortOrder)
+                        put("note", row.note)
+                        put("setWeights", row.setWeights)
+                        put("supersetWithNext", if (row.supersetWithNext) 1 else 0)
+                    },
+                )
+            }
+        }
     }
 }

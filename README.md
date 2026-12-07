@@ -5,14 +5,17 @@ sets, reps per set, rest time and training days, then count reps, run rest timer
 Kotlin, Jetpack Compose (Material 3, dark only), Room, min SDK 26. Works fully offline and without
 an account; the Friends tab is optional and off by default.
 
-Version 2.0 adds plans. Version 1 had one fixed plan; it is now a normal saved plan called
-**Luka's Plan**.
+Version 2.0 added plans. Version 1 had one fixed plan; it is now a normal saved plan called
+**Luka's Plan**. Version 2.1 adds the built-in **Ski Legs** plan, timed-per-side exercises,
+left/right counting, exercise tips with a "How to" video search, and per-plan safety cards.
 
-## Updating from version 1
+## Updating from version 1 or 2
 
 Install the new APK **over** the installed app (do not uninstall first). The database is migrated
-in place: every workout, logged set and note is kept, and the plan you had, including your edits to
-it, becomes "Luka's Plan", set as the active plan. Onboarding is skipped.
+in place: every workout, logged set and note is kept. From version 1, the plan you had, including
+your edits to it, becomes "Luka's Plan", set as the active plan. From version 2, all your plans stay
+exactly as they are and the active plan stays active. Either way "Ski Legs" is added as an extra,
+inactive plan, and onboarding is skipped.
 
 - To be safe, make a backup in version 1 first: Settings → Backup → Export. Version 2 can restore it.
 - An update only installs if the APK is signed with the same key as the installed one. A debug APK
@@ -50,7 +53,7 @@ on) or copy the file to the phone and open it (allow "install unknown apps" for 
 Other useful tasks:
 
 ```
-./gradlew testDebugUnitTest   # 71 JVM tests incl. Robolectric UI tests, no device needed
+./gradlew testDebugUnitTest   # 81 JVM tests incl. Robolectric UI tests, no device needed
 ./gradlew lintDebug           # Android lint
 ```
 
@@ -76,10 +79,10 @@ A plan has a name, an optional note, workout days, and a weekly schedule.
   or export, reset to original.
 - **Day screen**: weekday chips, the exercises in order (drag the handle to reorder), add exercise,
   rename or delete the day.
-- **Add exercise**: searchable library of 68 bodyweight and dumbbell exercises with a default type
+- **Add exercise**: searchable library of 78 bodyweight and dumbbell exercises with a default type
   and cue, filter by Push / Pull / Legs / Core / Full body, or create a custom exercise and keep it
   in your library.
-- **Exercise editor**: name, cue, type (reps, timed hold, reps per side), number of sets with a
+- **Exercise editor**: name, tip, type (reps, reps per side, timed hold, timed per side), number of sets with a
   target for each set, rest, weight (one for all sets or one per set), superset with the next
   exercise, optional, note. "Test your max" turns a tested max into starting targets (45–60 % for
   reps, 60–75 % for holds).
@@ -88,12 +91,41 @@ A plan has a name, an optional note, workout days, and a weekly schedule.
 - **Reset to original** (plans made from a template, including Luka's Plan) restores the template
   exactly.
 
+### Built-in plan: Ski Legs
+
+A legs-only plan for ski-season prep, on every install (added by the update, or created with the
+database on a new install) and also in the template list. It is not made active by itself: open it
+under Plan and tap **Set active**.
+
+- Day A – Strength (Wednesday) and Day B – Explosiveness + Stability (Saturday); change the days in
+  the plan's Week card. Plan note: do A and B on separate days with at least one rest day between.
+- Warm-up checklist: jumping in place, leg swings, bodyweight squats, lunges.
+- Safety card at the start of every Ski Legs workout, with "Don't show again for this plan". Edit
+  it (which also shows it again) under Plan → Ski Legs → menu → Safety card.
+- Everything is editable like any other plan; **Reset to original** restores it exactly.
+
+### Exercise types
+
+| Type | In the workout |
+| --- | --- |
+| Reps | Rep counter with + / −, Done. |
+| Reps per side | Count the left side (Left done), then the right (Right done); one set is logged with both. |
+| Timed hold | 5 s get-ready countdown, then the hold countdown. |
+| Timed per side | Get ready, left countdown, 5 s to switch, right countdown; one set with both times. |
+
+A per-side set saves both sides (history shows "L 8 · R 7"); the set's result for targets, charts
+and suggestions is the weaker side. Every exercise has a **Tip** (shown on the workout screen and
+during holds, edited in the exercise editor) and a **How to** button that opens a YouTube search for
+"<exercise name> form".
+
 ### New installs
 
 A fresh install starts with a short safety note (general fitness guidance, not medical advice,
 stop if something hurts) and then "Build your own plan" or "Start from a template". No plan is
-preloaded. Templates: Beginner Full Body (3 days), Push / Pull / Legs (3 or 6 days), Upper / Lower
-(4 days), Calisthenics Basics, Luka's Push/Pull, Empty plan. Every template is editable afterwards.
+active until the user picks one; only the built-in Ski Legs is already in the plan list (picking
+it as the template activates that one rather than making a copy). Luka's Plan is never preloaded.
+Templates: Beginner Full Body (3 days), Push / Pull / Legs (3 or 6 days), Upper / Lower (4 days),
+Calisthenics Basics, Ski Legs, Luka's Push/Pull, Empty plan. Every template is editable afterwards.
 
 ### Sharing a plan
 
@@ -161,8 +193,8 @@ against a real Firebase project yet. Treat the first try with a friend as a test
 app/src/main/java/com/apexform/app/
   ApexFormApp.kt        Application + AppContainer (manual dependency injection)
   MainActivity.kt       single activity
-  data/                 Room entities, DAOs, Migrations (1 → 2), WorkoutRepository, SettingsStore,
-                        PlanSpec, DefaultPlan (Luka's plan), PlanTemplates, ExerciseLibrary,
+  data/                 Room entities, DAOs, Migrations (1 → 2 → 3, BuiltInPlans), WorkoutRepository,
+                        SettingsStore, PlanSpec, DefaultPlan (Luka's plan), SkiLegsPlan, PlanTemplates, ExerciseLibrary,
                         PlanCodec (share code / JSON with validation), Backup
   domain/               SuggestionEngine (recalibrate / progress / lower / test your max),
                         WorkoutSteps (set order, supersets), Stats (streak, weeks, bests)
@@ -183,7 +215,8 @@ firestore.rules         security rules for the Friends feature
 | --- | --- | --- |
 | 1 | 1.0 | days, exercises, sessions, set_logs |
 | 2 | 2.0 | plans; days belong to a plan; sessions remember their plan; per-set weights and superset flag on exercises; weight on logged sets; custom_exercises |
+| 3 | 2.1 | safety card on plans; left/right results on logged sets; the built-in Ski Legs plan is inserted (inactive) |
 
 Upgrades always run an explicit migration (`data/Migrations.kt`); there is no destructive fallback.
-`MigrationTest` builds a real version 1 database from `app/schemas/…/1.json`, upgrades it and
-checks every row.
+`MigrationTest` builds real version 1 and version 2 databases from `app/schemas/…/1.json` and
+`2.json`, upgrades them to the current version and checks every row.

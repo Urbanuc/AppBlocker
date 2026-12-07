@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * Upgrades a real version-1 database and checks that nothing was lost.
+ * Upgrades real version 1 and version 2 databases and checks that nothing was lost.
  *
  * The version-1 database is created from `schemas/…/1.json`, the schema Room exported from the
  * released version-1 code, and filled the way that version filled it: the default plan (written
@@ -74,10 +74,11 @@ class MigrationTest {
 
     private fun Boolean.toInt() = if (this) 1 else 0
 
-    private fun createVersion1Database(exercises: List<V1Exercise>) {
-        val schema = JSONObject(File("schemas/com.apexform.app.data.AppDatabase/1.json").readText())
+    /** An empty database of an old [version], built from the schema Room exported for it, filled by [fill]. */
+    private fun createDatabase(version: Int, fill: (SQLiteDatabase) -> Unit) {
+        val schema = JSONObject(File("schemas/com.apexform.app.data.AppDatabase/$version.json").readText())
             .getJSONObject("database")
-        assertEquals(1, schema.getInt("version"))
+        assertEquals(version, schema.getInt("version"))
         val file = context.getDatabasePath(dbName)
         file.parentFile?.mkdirs()
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
@@ -93,7 +94,12 @@ class MigrationTest {
             }
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
-            db.version = 1
+            db.version = version
+            fill(db)
+        }
+    }
+
+    private fun createVersion1Database(exercises: List<V1Exercise>) = createDatabase(1) { db ->
 
             db.execSQL("INSERT INTO days (id, name, weekdays, swapLabels, swapMode, sortOrder) VALUES (1, 'Push', '1,4', '', 0, 0)")
             // Pull day with the Chin-ups swap currently selected.
@@ -133,7 +139,6 @@ class MigrationTest {
                     it,
                 )
             }
-        }
     }
 
     private fun open(): AppDatabase = AppDatabase.create(context, dbName).also { database = it }
@@ -166,9 +171,12 @@ class MigrationTest {
         val db = open()
         val dao = db.planDao()
 
-        val plan = dao.getPlans().single()
+        val plans = dao.getPlans()
+        assertEquals(listOf("Luka's Plan", "Ski Legs"), plans.map { it.name })
+        val plan = plans.first()
         assertEquals("Luka's Plan", plan.name)
         assertTrue(plan.active)
+        assertEquals("Ski Legs is added, but not active", false, plans[1].active)
         assertEquals(plan, dao.getActivePlan())
         assertEquals("luka", plan.templateKey)
         assertEquals(
@@ -182,6 +190,7 @@ class MigrationTest {
 
         val days = dao.getDaysOfPlan(plan.id)
         assertEquals(listOf(1L, 2L), days.map { it.id })
+        assertEquals("", plan.safetyNote)
         assertEquals(listOf("Push", "Pull"), days.map { it.name })
         assertEquals(listOf("1,4", "2,5"), days.map { it.weekdays })
         assertEquals(listOf("Standard", "Pull-ups", "Chin-ups"), days[1].swapOptions())
@@ -189,7 +198,7 @@ class MigrationTest {
         assertEquals(days, dao.getActiveDays())
 
         // Exercise ids are unchanged (history refers to them) and so is every value, edits included.
-        val exercises = dao.getExercises()
+        val exercises = dao.getExercises().filter { it.dayId in setOf(1L, 2L) }
         assertEquals((1L..13L).toList(), exercises.map { it.id }.sorted())
         assertSameAsV1(v1Edited, exercises)
         assertEquals("elbows in", exercises.first { it.name == "Dips" }.note)
@@ -200,7 +209,7 @@ class MigrationTest {
         createVersion1Database(v1Edited)
         val db = open()
         val sessions = db.sessionDao()
-        val planId = db.planDao().getPlans().single().id
+        val planId = db.planDao().getPlans().first { it.templateKey == "luka" }.id
 
         val all = sessions.getAllSessions()
         assertEquals(listOf(1L, 2L, 3L), all.map { it.id })
@@ -231,7 +240,7 @@ class MigrationTest {
         assertTrue(logs.single { it.exerciseName == "Isometric Row Hold" }.timed)
         assertTrue(logs.single { it.exerciseName == "One-arm Dumbbell Row" }.perSide)
         assertEquals(1_300_000L, logs[1].loggedAt)
-        assertTrue(logs.all { it.weightKg == null })
+        assertTrue(logs.all { it.weightKg == null && it.leftActual == null && it.rightActual == null })
         assertEquals(3, sessions.getLogs(1).size)
     }
 
@@ -244,7 +253,7 @@ class MigrationTest {
         // A second plan can be added and activated without touching history.
         val other = repo.createPlan(PlanSpec(name = "Legs", days = listOf(DaySpec("Legs", listOf(3)))), active = true)
         assertEquals(other, repo.getActivePlan()!!.id)
-        assertEquals(2, repo.getPlans().size)
+        assertEquals(3, repo.getPlans().size)
         assertEquals(3, repo.getAllSessions().size)
         assertEquals(7, repo.getAllLogs().size)
         repo.setActivePlan(luka.id)
@@ -272,18 +281,118 @@ class MigrationTest {
     }
 
     @Test
-    fun `fresh install starts empty, Luka's Plan is never preloaded`() = runBlocking {
+    fun `fresh install has Ski Legs but no active plan, and never Luka's Plan`() = runBlocking {
         val repo = WorkoutRepository(open())
-        assertTrue(repo.getPlans().isEmpty())
+        val plans = repo.getPlans()
+        assertEquals(listOf("Ski Legs"), plans.map { it.name })
+        assertEquals(false, plans.single().active)
         assertNull(repo.getActivePlan())
-        assertTrue(repo.getAllDays().isEmpty())
-        assertTrue(repo.getExercises().isEmpty())
         assertNull(repo.activePlan.first())
+        assertTrue(repo.getActiveDays().isEmpty())
+        assertEquals(SkiLegsPlan.spec, repo.planSpec(plans.single().id))
 
-        // The first plan a new user creates becomes the active one.
+        // The first plan a new user creates (or picks in onboarding) becomes the active one.
         val id = repo.createPlan(PlanSpec(name = "Mine"))
         assertNotNull(repo.getActivePlan())
         assertEquals(id, repo.getActivePlan()!!.id)
+    }
+
+    /** A real version 2 database: Luka's Plan, a plan of the user's own, a finished workout. */
+    private fun createVersion2Database() = createDatabase(2) { db ->
+        db.execSQL(
+            "INSERT INTO plans (id, name, note, active, templateKey, warmUp, restLabels, createdAt) VALUES " +
+                "(1, 'Luka''s Plan', '', 1, 'luka', 'Arm circles\nWrist prep', '||Rest / easy run||||', 100), " +
+                "(2, 'My legs', 'own plan', 0, NULL, '', '', 200)",
+        )
+        db.execSQL(
+            "INSERT INTO days (id, planId, name, weekdays, swapLabels, swapMode, sortOrder) VALUES " +
+                "(1, 1, 'Push', '1,4', '', 0, 0), (2, 2, 'Legs', '3', '', 0, 0)",
+        )
+        db.execSQL(
+            "INSERT INTO exercises (id, dayId, name, cue, targets, restSec, estimated, optional, timed, perSide, weightKg, modes, sortOrder, note, setWeights, supersetWithNext) VALUES " +
+                "(1, 1, 'Dips', 'Lean forward ~30°', '10,9,7,6', 120, 0, 0, 0, 0, NULL, 7, 0, 'elbows in', '', 0), " +
+                "(2, 2, 'Lunges', 'Long step', '10,10', 75, 1, 0, 0, 1, 6.0, 7, 0, '', '6,8', 1), " +
+                "(3, 2, 'Plank', '', '30,30', 45, 0, 1, 1, 0, NULL, 7, 1, '', '', 0)",
+        )
+        db.execSQL(
+            "INSERT INTO sessions (id, dayId, dayName, startedAt, finishedAt, note, swapMode, warmupDone, skippedIds, planId, planName) VALUES " +
+                "(1, 1, 'Push', 1000, 2000, 'neck felt tight', 0, 1, '', 1, 'Luka''s Plan'), " +
+                "(2, 2, 'Legs', 5000, 6000, '', 0, 1, '', 2, 'My legs')",
+        )
+        db.execSQL(
+            "INSERT INTO set_logs (sessionId, exerciseId, exerciseName, setIndex, target, actual, timed, perSide, loggedAt, weightKg) VALUES " +
+                "(1, 1, 'Dips', 0, 10, 11, 0, 0, 1500, NULL), (2, 2, 'Lunges', 0, 10, 9, 0, 1, 5500, 6.0), (2, 3, 'Plank', 0, 30, 35, 1, 0, 5800, NULL)",
+        )
+    }
+
+    @Test
+    fun `version 2 to 3 keeps every plan and all history, and adds Ski Legs`() = runBlocking {
+        createVersion2Database()
+        val repo = WorkoutRepository(open())
+
+        // Plans: both old ones unchanged, Luka still active, Ski Legs added at the end, inactive.
+        val plans = repo.getPlans()
+        assertEquals(listOf("Luka's Plan", "My legs", "Ski Legs"), plans.map { it.name })
+        assertEquals(listOf(true, false, false), plans.map { it.active })
+        assertEquals(listOf(1L, 2L), plans.take(2).map { it.id })
+        assertEquals("luka", plans[0].templateKey)
+        assertEquals("own plan", plans[1].note)
+        assertEquals(listOf("Arm circles", "Wrist prep"), plans[0].warmUpItems(null))
+        assertEquals("Rest / easy run", plans[0].restLabel(3))
+        assertTrue(plans.take(2).all { it.safetyNote.isEmpty() && !it.safetyDismissed })
+        assertEquals(1L, repo.getActivePlan()!!.id)
+
+        // Days and exercises of the old plans, value for value.
+        assertEquals(listOf("Push"), repo.getDaysOfPlan(1).map { it.name })
+        assertEquals(listOf("Legs"), repo.getDaysOfPlan(2).map { it.name })
+        val dips = repo.getExercise(1)!!
+        assertEquals(listOf("Dips", "Lean forward ~30°", "10,9,7,6", 120, "elbows in"), listOf(dips.name, dips.cue, dips.targets, dips.restSec, dips.note))
+        val lunges = repo.getExercise(2)!!
+        assertEquals(ExerciseType.PER_SIDE, lunges.type)
+        assertEquals(listOf(6.0, 8.0), decodeSetWeights(lunges.setWeights))
+        assertEquals(6.0, lunges.weightKg)
+        assertTrue(lunges.estimated && lunges.supersetWithNext)
+        val plank = repo.getExercise(3)!!
+        assertEquals(ExerciseType.TIMED, plank.type)
+        assertTrue(plank.optional)
+
+        // History.
+        val sessions = repo.getAllSessions()
+        assertEquals(listOf("Luka's Plan", "My legs"), sessions.map { it.planName })
+        assertEquals("neck felt tight", sessions[0].note)
+        val logs = repo.getAllLogs()
+        assertEquals(listOf(11, 9, 35), logs.map { it.actual })
+        assertEquals(listOf(null, 6.0, null), logs.map { it.weightKg })
+        assertTrue(logs.all { it.leftActual == null && it.rightActual == null })
+
+        // Ski Legs is complete and identical to the built-in definition, safety card included.
+        val ski = plans[2]
+        assertEquals("skilegs", ski.templateKey)
+        assertEquals(SkiLegsPlan.spec, repo.planSpec(ski.id))
+        assertEquals(3, ski.safetyLines().size)
+        assertEquals(listOf("Day A – Strength", "Day B – Explosiveness + Stability"), repo.getDaysOfPlan(ski.id).map { it.name })
+        assertEquals(14, repo.getDaysOfPlan(ski.id).sumOf { repo.getExercisesOfDay(it.id).size })
+    }
+
+    @Test
+    fun `Ski Legs is added once, and Reset to original restores it`() = runBlocking {
+        createVersion2Database()
+        val repo = WorkoutRepository(open())
+        val ski = repo.getPlans().single { it.templateKey == "skilegs" }
+
+        // Edited like any other plan …
+        val wallSit = repo.getExercises().single { it.name == "Wall sit" }
+        repo.updateExercise(wallSit.copy(targets = "45,45,45", restSec = 75, cue = "my tip"))
+        repo.setSafetyNote(ski.id, "only one rule")
+        repo.dismissSafety(ski.id)
+        assertTrue(repo.getPlan(ski.id)!!.safetyDismissed)
+        // … then reset: exactly the built-in plan again.
+        assertTrue(repo.resetPlanToTemplate(ski.id))
+        assertEquals(SkiLegsPlan.spec, repo.planSpec(ski.id))
+
+        // Opening again (or a later migration) does not add a second copy.
+        BuiltInPlans.insertMissing(database!!.openHelper.writableDatabase)
+        assertEquals(1, repo.getPlans().count { it.templateKey == "skilegs" })
     }
 
     @Test
